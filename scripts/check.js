@@ -540,7 +540,7 @@ section('old rule removed');
 section('threat art');
 for (const def of anomalies.filter((a) => a.kind === 'theory')) {
   const ex = rooms.find((r) => r.id === def.room).exhibits.find((e) => e.id === def.exhibit);
-  check(`${def.id}: shadow / peek art`, shadowArtHtml(ex).includes('<svg') && peekArtHtml(ex).includes('<svg'));
+  check(`${def.id}: shadow / peek art`, /<svg|<img/.test(shadowArtHtml(ex)) && /<svg|<img/.test(peekArtHtml(ex)));
   check(`${def.id}: shadow uses the old look`, threatLook(ex) === (ex.look.old || ex.look.now));
 }
 {

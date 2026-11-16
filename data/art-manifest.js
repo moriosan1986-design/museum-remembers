@@ -26,9 +26,18 @@ export const art = {
     'oviraptor',
     'elasmosaurus',
   ],
-  old: [],
+  old: [
+    'trex',
+    'iguanodon',
+    'velociraptor',
+    'spinosaurus',
+    'elasmosaurus',
+    'diplodocus',
+    'brachiosaurus',
+    'stegosaurus',
+  ],
   unknown: false,
-  rooms: [],
+  rooms: ['jurassic', 'cretaceous'],
 };
 
 // Room id -> background file name (room_<name>.webp) where they differ
