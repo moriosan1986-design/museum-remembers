@@ -1,4 +1,4 @@
-// Debug URL parameters: ?night=N ?fast=N ?seed=N ?anomaly=id ?lang=en|ja ?reset
+// Debug URL parameters: ?night=N ?fast=N ?seed=N ?anomaly=id ?lang=en|ja ?reset ?ending=1|2|true
 
 export function parseParams(search) {
   const p = new URLSearchParams(search || '');
@@ -11,7 +11,10 @@ export function parseParams(search) {
   const seed = int('seed');
   const fastRaw = p.has('fast') ? Number(p.get('fast')) : NaN;
   const lang = p.get('lang');
+  const endingRaw = p.get('ending');
+  const ending = endingRaw === '1' ? 'restore' : endingRaw === '2' ? 'keep' : endingRaw === 'true' ? 'true' : null;
   return {
+    ending, // ?ending=1 | 2 | true -> 'restore' | 'keep' | 'true': play that ending right away (save untouched)
     night: night !== null && night >= 1 ? night : null,
     fast: Number.isFinite(fastRaw) && fastRaw > 0 ? Math.min(100, fastRaw) : 1,
     seed: seed !== null && seed > 0 ? seed : null,

@@ -11,7 +11,53 @@ const DEFAULTS = {
   cards: [], // archive card ids opened, in the order they opened (data/archive.js)
   seenTheory: [], // theory anomaly ids that have appeared in any night (unseen ones come first)
   endings: [], // endings seen: 'restore' | 'keep'
+  trueEnding: false, // true once R's last entry has been shown (it stays in the archive)
+  // Per night (key: night number): the numbers of the last clear { found, missed, falseReports, archiveSeconds }
+  // and fails (nights lost, added up). Saves from before this field have no numbers: shown as "—".
+  nightStats: {},
 };
+
+// The numbers kept for each cleared night (the last clear wins)
+export const NIGHT_STAT_KEYS = ['found', 'missed', 'falseReports', 'archiveSeconds'];
+
+const isPlainObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
+
+function nightEntry(saved, n) {
+  if (!isPlainObject(saved.nightStats)) saved.nightStats = {};
+  if (!isPlainObject(saved.nightStats[n])) saved.nightStats[n] = {};
+  return saved.nightStats[n];
+}
+
+// A cleared night: its numbers replace the ones of an earlier clear; the fails are kept.
+// r: { found, missed, falseReports, archiveSeconds }
+export function recordClear(saved, n, r) {
+  const e = nightEntry(saved, n);
+  for (const k of NIGHT_STAT_KEYS) e[k] = Math.max(0, Number(r && r[k]) || 0);
+}
+
+// A lost night: one more fail (the night is played again)
+export function recordFail(saved, n) {
+  const e = nightEntry(saved, n);
+  e.fails = (Number(e.fails) || 0) + 1;
+}
+
+// Totals of nights 1..lastNight for the duty record after night 5:
+// { found, missed, falseReports, retries, archiveSeconds (whole seconds) }.
+// When any night has no numbers (a save from an older version), every total is null ("—"):
+// a sum over some of the nights would look like the whole shift.
+export function dutyTotals(saved, lastNight) {
+  const stats = isPlainObject(saved && saved.nightStats) ? saved.nightStats : {};
+  const out = { found: 0, missed: 0, falseReports: 0, retries: 0, archiveSeconds: 0 };
+  for (let n = 1; n <= lastNight; n++) {
+    const e = stats[n];
+    const ok = isPlainObject(e) && NIGHT_STAT_KEYS.every((k) => typeof e[k] === 'number' && Number.isFinite(e[k]));
+    if (!ok) return { found: null, missed: null, falseReports: null, retries: null, archiveSeconds: null };
+    for (const k of NIGHT_STAT_KEYS) out[k] += e[k];
+    out.retries += Number(e.fails) || 0;
+  }
+  out.archiveSeconds = Math.round(out.archiveSeconds);
+  return out;
+}
 
 // Adds id to the list field if it is new. Returns true when it was added.
 export function addUnique(saved, field, id) {
@@ -27,20 +73,31 @@ export function openNights(clearedNight, lastNight) {
   return Array.from({ length: top }, (_, i) => i + 1);
 }
 
-// Defaults with fresh lists (never shared with DEFAULTS)
+// Defaults with fresh lists / objects (never shared with DEFAULTS)
 function defaults() {
   const d = { ...DEFAULTS };
-  for (const [k, v] of Object.entries(d)) if (Array.isArray(v)) d[k] = [];
+  for (const [k, v] of Object.entries(d)) {
+    if (Array.isArray(v)) d[k] = [];
+    else if (isPlainObject(v)) d[k] = {};
+  }
   return d;
+}
+
+// Saved data (or anything else) -> a complete save: missing or broken fields get their defaults
+export function normalize(data) {
+  const out = { ...defaults(), ...(data && typeof data === 'object' ? data : {}) };
+  for (const [k, v] of Object.entries(DEFAULTS)) {
+    if (Array.isArray(v) && !Array.isArray(out[k])) out[k] = [];
+    if (isPlainObject(v) && !isPlainObject(out[k])) out[k] = {};
+  }
+  out.trueEnding = out.trueEnding === true;
+  return out;
 }
 
 export function load() {
   try {
     const raw = window.localStorage.getItem(KEY);
-    const data = raw ? JSON.parse(raw) : null;
-    const out = { ...defaults(), ...(data && typeof data === 'object' ? data : {}) };
-    for (const [k, v] of Object.entries(DEFAULTS)) if (Array.isArray(v) && !Array.isArray(out[k])) out[k] = [];
-    return out;
+    return normalize(raw ? JSON.parse(raw) : null);
   } catch (e) {
     return defaults();
   }

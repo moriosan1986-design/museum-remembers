@@ -515,6 +515,9 @@ button { font: inherit; color: inherit; }
 .title-row .endings { display: inline-flex; gap: 10px; }
 .mark { color: #f0d68a; }
 .mark-keep { color: #d9a46c; }
+.mark-unseen { color: #4f6b64; }
+.mark-true { color: #f6e3a8; }
+.endings-row .progress { margin-left: 0; }
 
 /* night start with the log page (placeholder paper) */
 .intro-wrap.with-log { gap: 18px; cursor: default; }
@@ -626,3 +629,31 @@ button { font: inherit; color: inherit; }
 .credit-mid { font-size: 22px; color: #8fb0a7; }
 .credit-small { font-size: 16px; color: #6f8a83; }
 .ending-hint { position: absolute; bottom: 22px; right: 30px; font-size: 13px; color: #3c5c55; }
+/* the ending's name / TRUE ENDING */
+.end-title { display: flex; flex-direction: column; gap: 16px; align-items: center; }
+.end-label { font-family: ui-monospace, Consolas, monospace; font-size: 22px; letter-spacing: 0.3em; color: #8fb0a7; }
+.end-name { font-size: 46px; letter-spacing: 0.06em; color: #f0d68a; }
+/* duty record: the guard's sheet, numbers only */
+.end-duty { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.duty-sheet {
+  width: 620px;
+  padding: 22px 36px 26px;
+  background: #d6d0be;
+  color: #2b2721;
+  font-family: Georgia, "Yu Mincho", "Hiragino Mincho ProN", serif;
+  box-shadow: 0 6px 30px rgba(0, 0, 0, 0.6);
+  transform: rotate(0.4deg);
+  text-align: left;
+}
+.duty-rows { margin: 0; display: flex; flex-direction: column; }
+.duty-row { display: flex; justify-content: space-between; align-items: baseline; gap: 20px; padding: 7px 2px; border-bottom: 1px solid #a9a18d; font-size: 20px; }
+.duty-row:last-child { border-bottom: none; }
+.duty-row dt { margin: 0; }
+.duty-row dd { margin: 0; font-family: ui-monospace, Consolas, monospace; font-size: 22px; white-space: nowrap; }
+.ending-part .duty-drawer { max-width: 900px; font-size: 18px; line-height: 1.5; color: #8fb0a7; }
+/* R's last entry (ending and archive) */
+.log-page.last-log { width: 840px; min-height: 0; padding: 20px 40px 24px; text-align: left; cursor: inherit; }
+.log-page.last-log .log-text { font-size: 17px; line-height: 1.5; }
+.archive-detail .log-page.last-log { width: 100%; max-width: 840px; transform: none; }
+.archive-detail .log-page.last-log .log-text { font-size: 15px; }
+.archive-item.last-log-item { color: #f0d68a; margin-top: 6px; }
