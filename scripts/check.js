@@ -1,7 +1,7 @@
 // npm test — node only, no dependencies.
 import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join, relative, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 import { rooms } from '../data/rooms.js';
@@ -15,6 +15,7 @@ import { parseParams } from '../src/params.js';
 import { viewState, formatClock } from '../src/camera.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
+import * as audio from '../src/audio.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 let failures = 0;
@@ -577,6 +578,256 @@ for (const fast of [1, 10]) {
   let hinted = false;
   while (night.t < 60) for (const ev of night.update(0.1, 'triassic')) if (ev.type === 'hint') hinted = true;
   check('no hint if trex was already fixed', !hinted);
+}
+
+// ---------- sound ----------
+section('sound');
+// Sample arguments for every exported function of audio.js
+const AUDIO_ARGS = {
+  configure: [{ enabled: true, level: 2 }],
+  setEnabled: [true],
+  setLevel: [0],
+  setHidden: [true],
+  setStatic: [true],
+  setTitleCreaks: [true],
+  playCreak: [-0.8],
+  playDrag: [0.4],
+  playFootstep: [true],
+  playNoise: [0.5],
+  playChime: [true],
+  playFail: [false, 1],
+  stopAmbience: [0.2],
+  panForRoom: ['jurassic', rooms],
+};
+function callAllAudio(mod) {
+  const errors = [];
+  const fns = Object.entries(mod).filter(([, v]) => typeof v === 'function');
+  for (const [name, fn] of fns) {
+    try {
+      fn(...(AUDIO_ARGS[name] || []));
+      if (name === 'playFail') fn(true, 0);
+      if (name === 'playChime') fn(false);
+    } catch (e) {
+      errors.push(`${name}: ${e.message}`);
+    }
+  }
+  try {
+    const d = mod.createSoundDirector();
+    d.reset();
+    d.onEvents([{ type: 'spawn', room: 'triassic' }, { type: 'absent', room: 'jurassic' }, { type: 'failed' }, { type: 'cleared' }]);
+    d.onReport('fixed');
+    d.onCamSwitch();
+    d.onCard();
+    d.onUnknown();
+    d.update(0.1, quietNight(1), 'triassic');
+  } catch (e) {
+    errors.push(`director: ${e.message}`);
+  }
+  return { count: fns.length, errors };
+}
+{
+  check('node has no AudioContext', typeof globalThis.AudioContext === 'undefined');
+  const r = callAllAudio(audio);
+  check('audio.js: every function runs without an AudioContext', r.errors.length === 0 && r.count > 10 && audio.audioErrors().length === 0, [...r.errors, ...audio.audioErrors()].join(' | '));
+  for (const k of ['playCreak', 'playDrag', 'playFootstep', 'playCamSwitch', 'playReportOk', 'playReportBad', 'playNoise', 'setStatic', 'playPage', 'playChime', 'playFail', 'playDawn', 'playUnknown', 'startAmbience', 'setTitleCreaks'])
+    check(`audio.js exports ${k}`, typeof audio[k] === 'function');
+  // the synth code itself runs against a stand-in AudioContext (child process: audio.js keeps module state)
+  const fake = `
+    const param = (v = 0) => ({ value: v, setValueAtTime() {}, linearRampToValueAtTime() {}, exponentialRampToValueAtTime(x) { if (!(x > 0)) throw new Error('exp ramp to ' + x); }, setTargetAtTime() {}, cancelScheduledValues() {} });
+    const node = (extra = {}) => ({ connect(n) { return n; }, disconnect() {}, start() {}, stop() {}, ...extra });
+    let made = 0;
+    let oscs = 0;
+    globalThis.AudioContext = class {
+      constructor() { this.currentTime = 1; this.sampleRate = 8000; this.state = 'suspended'; this.destination = node(); made++; }
+      resume() { this.state = 'running'; return Promise.resolve(); }
+      suspend() { this.state = 'suspended'; return Promise.resolve(); }
+      createGain() { return node({ gain: param(1) }); }
+      createBiquadFilter() { return node({ frequency: param(350), Q: param(1), type: 'lowpass' }); }
+      createOscillator() { oscs++; return node({ frequency: param(440), detune: param(0), type: 'sine' }); }
+      createBufferSource() { return node({ buffer: null, loop: false }); }
+      createBuffer(c, len) { return { getChannelData: () => new Float32Array(len) }; }
+      createDynamicsCompressor() { return node({ threshold: param(), knee: param(), ratio: param(), attack: param(), release: param() }); }
+      createStereoPanner() { return node({ pan: param() }); }
+      createDelay() { return node({ delayTime: param() }); }
+    };
+    globalThis.setTimeout = () => 0; globalThis.clearTimeout = () => {};
+    const a = await import(process.argv[1]);
+    const errs = [];
+    a.configure({ enabled: true, level: 1 });
+    a.unlock();
+    a.startAmbience();
+    for (const [k, f] of Object.entries(a)) {
+      if (typeof f !== 'function' || ['createSoundDirector', 'panForRoom', 'configure', 'setEnabled', 'setHidden'].includes(k)) continue;
+      try { f(); } catch (e) { errs.push(k + ': ' + e.message); }
+      if (!a.isEnabled()) errs.push(k + ' turned the sound off');
+    }
+    a.setHidden(true); a.setHidden(false); a.setEnabled(false); a.setEnabled(true);
+    a.playFail(true, 0); a.playChime(false); a.setStatic(true); a.setStatic(false); a.setLevel(2); a.stopAll();
+    for (let i = 0; i < 30; i++) { a.playCreak(i / 15 - 1); a.playDrag(0.5); a.playFootstep(i % 2 === 0); }
+    errs.push(...a.audioErrors());
+    console.log(JSON.stringify({ made, oscs, errs }));
+  `;
+  const res = spawnSync(process.execPath, ['--input-type=module', '-e', fake, pathToFileURL(join(ROOT, 'src/audio.js')).href], { encoding: 'utf8' });
+  let out = null;
+  try {
+    out = JSON.parse(res.stdout.trim().split('\n').pop());
+  } catch (e) {
+    out = null;
+  }
+  check('audio.js runs against a stand-in AudioContext', res.status === 0 && out && out.made === 1 && out.oscs > 60 && out.errs.length === 0, res.stderr.trim() || res.stdout.trim());
+}
+{
+  // CAM 1..5 from left to right, corridor in the middle
+  const pans = rooms.filter((r) => !r.corridor).map((r) => audio.panForRoom(r.id, rooms));
+  check('pan: CAM 1-5 go from left to right', pans.length === 5 && pans.every((p, i) => i === 0 || p > pans[i - 1]), pans.join(','));
+  check('pan: CAM 1 is left, CAM 5 is right', pans[0] < -0.5 && pans[4] > 0.5 && pans.every((p) => p >= -1 && p <= 1), pans.join(','));
+  check('pan: CAM 3 in the middle, corridor in the middle', Math.abs(pans[2]) < 1e-9 && audio.panForRoom('corridor', rooms) === 0);
+}
+// Recorder in place of the sound functions
+function recorder() {
+  const calls = [];
+  const sfx = new Proxy({}, { get: (_, name) => (...args) => calls.push({ name, args }) });
+  return { calls, sfx, names: () => calls.map((c) => c.name) };
+}
+function directed({ on = true, reduce = false } = {}) {
+  const rec = recorder();
+  const cues = [];
+  const d = audio.createSoundDirector({ sfx: rec.sfx, rooms, cue: (p) => cues.push(p), isOn: () => on, reduced: () => reduce, failDelay: 1.8 });
+  return { rec, cues, d };
+}
+// Run a night with the director attached, like main.js does (frames of 1/60 s)
+function runSound(night, d, seconds, view) {
+  const end = night.t + seconds;
+  while (night.state === 'playing' && night.t < end - 1e-9) {
+    const dt = Math.min(1 / 60, end - night.t);
+    d.onEvents(night.update(dt, view));
+    d.update(dt, night, view);
+  }
+}
+{
+  // spawn -> creak from the room's side; absent -> drag; corridor -> footsteps unless CAM 6 is on screen; fail
+  const { rec, d } = directed();
+  const night = quietNight(5);
+  d.onEvent(night.force('trex-upright'));
+  const creak = rec.calls.find((c) => c.name === 'playCreak');
+  check('spawn -> playCreak with the room pan', !!creak && creak.args[0] === audio.panForRoom('cretaceous', rooms), JSON.stringify(creak));
+  runSound(night, d, 46, 'triassic');
+  const drag = rec.calls.filter((c) => c.name === 'playDrag');
+  check('absent -> playDrag once', drag.length === 1 && drag[0].args[0] === audio.panForRoom('cretaceous', rooms), String(drag.length));
+  check('no footsteps before the corridor', !rec.names().includes('playFootstep'));
+  runSound(night, d, 20, 'triassic'); // into the corridor at 65 s
+  const stepsFar = rec.calls.filter((c) => c.name === 'playFootstep');
+  check('corridor, CAM 6 not watched -> footsteps', stepsFar.length >= 1 && stepsFar.every((c) => c.args[0] === false), String(stepsFar.length));
+  const before = stepsFar.length;
+  runSound(night, d, 10, 'corridor');
+  check('watching CAM 6 -> footsteps stop', rec.calls.filter((c) => c.name === 'playFootstep').length === before);
+  runSound(night, d, 15, 'triassic'); // at the door
+  const near = rec.calls.filter((c) => c.name === 'playFootstep' && c.args[0] === true).length;
+  check('at the door -> nearer footsteps', near >= 1, String(near));
+  const nearGaps = [];
+  {
+    // closer steps come more often
+    const r2 = directed();
+    const n2 = quietNight(5);
+    n2.force('trex-upright');
+    runSound(n2, r2.d, 65.5, 'triassic');
+    const c0 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length;
+    runSound(n2, r2.d, 10, 'triassic');
+    const far10 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length - c0;
+    runSound(n2, r2.d, 5, 'triassic');
+    const c1 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length;
+    runSound(n2, r2.d, 6, 'triassic');
+    const near6 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length - c1;
+    nearGaps.push(10 / far10, 6 / near6);
+  }
+  check('footsteps closer together at the door', nearGaps[1] < nearGaps[0], nearGaps.map((g) => g.toFixed(2)).join(' vs '));
+  runSound(night, d, 10, 'triassic');
+  const fail = rec.calls.find((c) => c.name === 'playFail');
+  check('failed -> playFail (full)', night.state === 'failed' && !!fail && fail.args[0] === false && fail.args[1] === 1.8, JSON.stringify(fail));
+  const r = directed({ reduce: true });
+  r.d.onEvent({ type: 'failed' });
+  check('reduce jump scares -> playFail(reduced)', r.rec.calls.some((c) => c.name === 'playFail' && c.args[0] === true));
+}
+{
+  // reports
+  const { rec, d } = directed();
+  for (const res of ['fixed', 'repelled', 'none', 'absent', 'locked', 'ended']) d.onReport(res);
+  check('report fixed / repelled -> playReportOk', rec.names().filter((n) => n === 'playReportOk').length === 2);
+  check('report none -> playReportBad (locked / ended silent)', rec.names().filter((n) => n === 'playReportBad').length === 2);
+  d.onCamSwitch();
+  check('camera switch -> playCamSwitch', rec.names().includes('playCamSwitch'));
+  d.onCard();
+  d.onUnknown();
+  check('card / unknown -> playPage / playUnknown', rec.names().includes('playPage') && rec.names().includes('playUnknown'));
+}
+{
+  // dawn, hourly clock
+  const { rec, d } = directed();
+  const night = makeNight(3);
+  while (night.state === 'playing') {
+    d.onEvents(night.update(0.25, 'corridor'));
+    d.update(0.25, night, 'corridor');
+    fixAll(night);
+  }
+  const chimes = rec.calls.filter((c) => c.name === 'playChime');
+  check('clock chimes once on each hour 1-5', chimes.filter((c) => c.args[0] === false).length === 5, String(chimes.length));
+  check('6:00 -> one long chime + dawn', chimes.filter((c) => c.args[0] === true).length === 1 && rec.names().includes('playDawn'));
+}
+{
+  // noise / NO SIGNAL
+  const { rec, d } = directed();
+  d.onEvent({ type: 'noise', seconds: 0.5 });
+  check('noise -> playNoise', rec.calls.some((c) => c.name === 'playNoise' && c.args[0] === 0.5));
+  const night = quietNight(12);
+  night.forceSignalLoss('jurassic', 3);
+  runSound(night, d, 1, 'triassic');
+  check('NO SIGNAL elsewhere -> no hiss', !rec.calls.some((c) => c.name === 'setStatic'));
+  runSound(night, d, 1, 'jurassic');
+  check('NO SIGNAL on screen -> hiss on', rec.calls.filter((c) => c.name === 'setStatic').map((c) => c.args[0]).join() === 'true');
+  runSound(night, d, 2, 'jurassic');
+  check('signal back -> hiss off', rec.calls.filter((c) => c.name === 'setStatic').map((c) => c.args[0]).join() === 'true,false');
+}
+{
+  // sound off: nothing plays, the waveform mark shows (same side as the sound)
+  const { rec, cues, d } = directed({ on: false });
+  const night = quietNight(5);
+  d.onEvent(night.force('trex-upright'));
+  runSound(night, d, 100, 'triassic');
+  d.onReport('fixed');
+  d.onReport('none');
+  d.onCamSwitch();
+  d.onEvent({ type: 'cleared' });
+  check('sound off: no sound function is called', rec.calls.length === 0, rec.names().join(','));
+  check('sound off: waveform mark at the spawn, room side', cues.length === 1 && cues[0] === audio.panForRoom('cretaceous', rooms), JSON.stringify(cues));
+  const on = directed({ on: true });
+  on.d.onEvent({ type: 'spawn', room: 'triassic' });
+  check('sound on: no waveform mark', on.cues.length === 0);
+}
+{
+  // the sound never changes the night (its randomness is separate)
+  const log = (withSound) => {
+    const night = makeNight(8, nightConfig(3));
+    const { d } = directed();
+    const out = [];
+    const view = createRng(4);
+    while (night.state === 'playing' && night.t < 150) {
+      const v = view.pick(roomList);
+      const evs = night.update(0.25, v);
+      if (withSound) {
+        d.onEvents(evs);
+        d.update(0.25, night, v);
+      }
+      for (const e of evs) out.push(`${e.type}:${e.id || e.room || ''}`);
+    }
+    return out.join();
+  };
+  check('same seed -> same night with or without sound', log(true) === log(false));
+}
+{
+  // no audio files
+  check('no audio files in the project', !files.some((f) => /\.(mp3|ogg|wav|m4a|aac|flac|opus|webm)$/i.test(f)));
+  const src = readFileSync(join(ROOT, 'src/audio.js'), 'utf8');
+  check('audio.js loads nothing', !/\bfetch\(|new Audio\(|decodeAudioData|import\s*\(/.test(src));
 }
 
 // ---------- view state / params ----------

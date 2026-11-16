@@ -4,7 +4,7 @@ A night-shift horror game: watch the security cameras of a dinosaur museum and r
 
 Made for **GitHub Game Off 2026** (theme: **SHIFT**).
 
-> Work in progress — placeholder art (silhouettes), no sound yet. Night 1 is playable from start to finish.
+> Work in progress — placeholder art (silhouettes). Night 1 is playable from start to finish.
 
 ## How to play
 
@@ -17,6 +17,7 @@ You are the night guard. Survive from 0:00 to 6:00 AM (3 minutes).
 - While CAM 6 is on screen, the figure in the corridor does not move.
 - From night 2 the cameras get noisy; from night 3 a camera may lose its signal for a few seconds.
 - The title screen and the pause menu have a "Reduce jump scares" setting.
+- Sound matters: an anomaly makes a faint creak from the left or right (CAM 1 on the far left … CAM 5 on the far right). Sound on/off and the volume (3 steps) can be changed on the title screen and in the pause menu. With no sound, a tiny waveform mark flashes at the bottom edge of the camera instead.
 
 ### Controls
 
@@ -71,6 +72,7 @@ Runs `scripts/check.js` with plain Node (syntax, i18n keys, data integrity, a he
 - `src/screens.js` — title, intro, result, pause, failure sequence
 - `src/silhouettes.js` — placeholder art
 - `src/threat-art.js` — art of the corridor shadow and the failure (placeholder silhouettes; real art goes in `THREAT_ART`)
+- `src/audio.js` — every sound, synthesised with the Web Audio API, and the mapping from night events to sounds (volumes / lengths / pitches are constants at the top of the file)
 - `src/i18n.js`, `src/storage.js`, `src/params.js`, `src/rng.js`
 - `data/rooms.js`, `data/anomalies.js`, `data/nights.js` — content and tuning
 
@@ -80,4 +82,4 @@ Real art can replace a silhouette by setting `image: true` on an exhibit in `dat
 
 - Code: written with AI assistance.
 - Art:
-- Sound:
+- Sound: no audio files. Every sound (air conditioning, creaks, footsteps, clock, alarms) is synthesised in code with the Web Audio API (`src/audio.js`), written with AI assistance.

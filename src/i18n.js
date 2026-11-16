@@ -60,6 +60,11 @@ export const dict = {
     'tip.absent': 'An exhibit has left its pedestal. Check the corridor (CAM 6).',
 
     'settings.reduceScare': 'Reduce jump scares',
+    'settings.sound': 'Sound',
+    'settings.volume': 'Volume',
+    'volume.0': 'Low',
+    'volume.1': 'Mid',
+    'volume.2': 'High',
     'title.scareNotice': 'This game contains jump scares. You can reduce them in the settings.',
     'common.on': 'ON',
     'common.off': 'OFF',
@@ -168,6 +173,11 @@ export const dict = {
     'tip.absent': '展示が台を離れました。廊下（CAM 6）を確認してください',
 
     'settings.reduceScare': '驚かし演出を弱める',
+    'settings.sound': '音',
+    'settings.volume': '音量',
+    'volume.0': '小',
+    'volume.1': '中',
+    'volume.2': '大',
     'title.scareNotice': 'このゲームには驚かす演出があります。設定で弱められます',
     'common.on': 'ON',
     'common.off': 'OFF',
