@@ -46,6 +46,10 @@ On Windows, pressing Shift five times may open the Sticky Keys dialog. If it app
 
 English and Japanese are supported (switch on the title screen).
 
+### On a phone
+
+Phones are played held sideways (landscape). On a phone (a finger as the pointer and a short screen side under 600 px) the game switches to a touch layout: the same 1280 × 720 screen scaled to fit, with finger-sized buttons (cameras as a 2 × 3 grid, no ◀ ▶), bigger plaques and text, and "tap" instead of "click". Held upright, only a "rotate your phone" notice shows and the night is paused. Where the browser allows it, Start / Begin the shift also go full screen and lock to landscape (not on iPhone Safari or inside the itch.io frame; nothing is shown then).
+
 ## Running locally
 
 No build step and no dependencies. Serve the folder with any static server and open `index.html`, for example:
@@ -68,6 +72,7 @@ python -m http.server 8000
 | `?lang=en` / `?lang=ja` | Language |
 | `?reset` | Clear saved settings and progress |
 | `?ending=1` / `?ending=2` / `?ending=true` | Play that ending screen right away, with sample numbers (the save is not changed) |
+| `?touch=1` / `?touch=0` | Touch layout (phones held sideways) forced on / off, e.g. to check it on a PC with a phone-sized window |
 
 ### Tests
 
