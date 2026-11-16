@@ -243,7 +243,7 @@ function finishNight() {
   monitor.closePopup();
   monitor.hideTip();
   const ex = n.breach ? (rooms.find((r) => r.id === n.breach.room) || { exhibits: [] }).exhibits.find((e) => e.id === n.breach.exhibit) : null;
-  game.cancelFail = playFail(failEl, { artHtml: ex ? peekArtHtml(ex) : '', reduced: !!saved.reduceScare }, () => {
+  game.cancelFail = playFail(failEl, { artHtml: ex ? peekArtHtml(ex, undefined, n.breach) : '', reduced: !!saved.reduceScare }, () => {
     game.cancelFail = null;
     showResult(n);
   });
@@ -271,7 +271,7 @@ function showResult(n) {
 }
 
 // Night 5: dawn line for the choice -> shared line -> the ending's name -> duty record
-// -> (all ten cards open: R's last entry, TRUE ENDING) -> credits -> title.
+// -> (all cards open, 15 / 15: R's last entry, TRUE ENDING) -> credits -> title.
 // The cards are counted now, as night 5 is cleared (cards completed later show it on the next clear).
 function showEnding(choice) {
   const archive = { n: cards.filter((c) => saved.cards.includes(c.id)).length, total: cards.length };

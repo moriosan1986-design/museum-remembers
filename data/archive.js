@@ -8,7 +8,8 @@
 //     when : when and who
 //     why  : why it changed (2-3 sentences)
 //
-// Years and names follow the design memo (20261116-museum-3-story). Do not change them here.
+// Years and names follow the design memos (20261116-museum-3-story, and 20261116-museum-13-more-theory for
+// the last five cards). Do not change them here.
 // The wording stays careful: "was thought", "is now thought"; open debates are said to be open.
 
 export const cards = [
@@ -60,12 +61,12 @@ export const cards = [
     en: {
       old: 'Its plaque read “Brontosaurus.”',
       when: 'Named by Marsh in 1879. In 1903 Riggs pointed out that it belonged with Apatosaurus, but the name lived on in museums and books.',
-      why: 'The name given first takes priority. With no skull found, it was long restored with a boxy head like Camarasaurus, until the 1970s showed a long, low head closer to Diplodocus. In 2015 a study argued it is a separate genus after all, and the debate goes on.',
+      why: 'The name given first takes priority. In 2015 a study argued it is a separate genus after all, and the debate goes on.',
     },
     ja: {
       old: '展示札には「ブロントサウルス」と書かれていた。',
       when: '1879年にマーシュが命名。1903年にリッグスがアパトサウルスと同じ仲間だと指摘したが、名前は展示や本に残り続けた。',
-      why: '名前は先につけたほうが優先される。頭骨が見つかっておらず、長いあいだカマラサウルスに似た箱形の頭で復元されていたが、1970年代にディプロドクスに近い細長い頭だとわかった。2015年には、やはり別の属だとする研究も出ていて、今も議論が続いている。',
+      why: '名前は先につけたほうが優先される。2015年には、やはり別の属だとする研究も出ていて、今も議論が続いている。',
     },
   },
   {
@@ -150,6 +151,76 @@ export const cards = [
       old: '展示札には「卵どろぼう」と書かれていた。',
       when: '1924年にオズボーンが命名。卵の巣の上で見つかったため、ほかの恐竜の卵を盗んでいたと考えられた。',
       why: '1990年代に、同じ種類の卵の中から赤ちゃんの骨が見つかった。巣で自分の卵を抱いていたとわかった。',
+    },
+  },
+  {
+    id: 'iguanodon-kangaroo',
+    exhibitKey: 'ex.iguanodon',
+    en: {
+      old: 'Thought to stand up like a kangaroo, resting its tail on the ground like a third leg.',
+      when: 'In 1878 many complete skeletons were found in the Bernissart coal mine in Belgium. In 1882–1883 they were mounted under Dollo, with the cassowary and the kangaroo as models.',
+      why: 'The tail was held stiff by bony tendons, and the only way into that pose was to break it. In 1980 Norman studied the skeletons again: the back and tail were level, and it is thought to have spent much of its time on all fours.',
+    },
+    ja: {
+      old: 'カンガルーのように体を起こし、尾を3本目の足のようについて立つと考えられていた。',
+      when: '1878年、ベルギーのベルニサール炭鉱で全身の骨格が多数見つかった。1882〜1883年にドローの指示で、ヒクイドリとカンガルーを手本に組み立てられた。',
+      why: '尾は骨化した腱でかたく伸びていて、この姿勢にするには尾を折り曲げるしかなかった。1980年にノーマンが調べ直し、背中と尾を水平にして、多くの時間を四つ足で過ごしたと考えられるようになった。',
+    },
+  },
+  {
+    id: 'apato-skull',
+    exhibitKey: 'ex.apatosaurus',
+    en: {
+      old: 'Thought to have a short, boxy head that did not fit its body.',
+      when: 'No skeleton had been found with its skull, so in 1883 Marsh restored it with a skull found elsewhere. The Carnegie Museum showed it headless in 1915, then from the 1930s until 1979 with the head of another dinosaur (Camarasaurus).',
+      why: 'In 1915 Holland had argued that the head should be long and slender, like that of Diplodocus. In the 1970s Berman and McIntosh backed him up, and in 1979 the head was replaced.',
+    },
+    ja: {
+      old: '体に合わない、短く箱形の頭だと考えられていた。',
+      when: '頭骨のついた骨格が見つからず、1883年にマーシュが、別の場所で見つかった頭骨で復元した。カーネギー博物館は1915年に頭のないまま展示し、1930年代から1979年まで、別の恐竜（カマラサウルス）の頭をのせていた。',
+      why: '1915年にホランドが、ディプロドクスに似た細長い頭のはずだと主張していた。1970年代にバーマンとマッキントッシュがそれを裏づけ、1979年に頭が取りかえられた。',
+    },
+  },
+  {
+    id: 'mosa-fringe',
+    exhibitKey: 'ex.mosasaurus',
+    en: {
+      old: 'Thought to have a frill along its back and a thin, eel-like tail with no fin.',
+      when: 'In 1898 Williston took a row of rings in a well-kept fossil for a frill along the back. Knight’s paintings spread the idea, and it stayed in books for a long time.',
+      why: 'The rings were the cartilage of the windpipe. Osborn saw this the next year, in 1899, and Williston himself admitted the mistake. A fossil reported in 2013 also showed that the tail had a fin, like a shark’s.',
+    },
+    ja: {
+      old: '背中にたてがみのようなフリルがあり、尾はひれのないウナギのような形だと考えられていた。',
+      when: '1898年にウィリストンが、保存のよい化石に並ぶ輪を「背中のフリル」だと考えた。画家ナイトの絵で広まり、長く図鑑に描かれ続けた。',
+      why: '輪は気管の軟骨だった。翌1899年にオズボーンが正しく見抜き、ウィリストン自身も誤りを認めた。尾も、2013年に報告された化石から、サメのようなひれがあったとわかった。',
+    },
+  },
+  {
+    id: 'plateo-sprawl',
+    exhibitKey: 'ex.plateosaurus',
+    en: {
+      old: 'Thought to crawl on all fours like a lizard.',
+      when: 'In 1913–1914 Jaekel restored it crawling on four sprawled legs, like a lizard. Von Huene argued in 1926 that it walked on two legs, but four-legged restorations went on being drawn for a long time.',
+      why: 'In 2010 Mallison and colleagues put the skeleton together again in 3D and showed that the palms could not face the ground: its front legs could not be used for walking.',
+    },
+    ja: {
+      old: 'トカゲのように四つ足で這っていたと考えられていた。',
+      when: '1913〜1914年にイェーケルが、トカゲのように這う四つ足の姿で復元した。フォン・ヒューネは1926年に二本足だと主張したが、四つ足の復元はその後も長く描かれた。',
+      why: '2010年にマリソンらが骨格を立体的に組み直し、手のひらを地面に向けられない、つまり前足で歩けないことを示した。',
+    },
+  },
+  {
+    id: 'coelo-cannibal',
+    exhibitKey: 'ex.coelophysis',
+    en: {
+      old: 'Its plaque read “The cannibal dinosaur.”',
+      when: 'In 1947 Colbert and his team found a great many skeletons at Ghost Ranch, New Mexico. They took small bones in the belly area for young Coelophysis, and saw them as proof of cannibalism.',
+      why: 'In 2006 Nesbitt and colleagues looked again: the bones were not a dinosaur’s, but those of a small reptile closer to crocodiles.',
+    },
+    ja: {
+      old: '展示札には「共食いをした恐竜」と書かれていた。',
+      when: '1947年にコルバートらが、ニューメキシコ州ゴーストランチで大量の骨格を発見した。おなかの位置にあった小さな骨を子どものコエロフィシスだと考え、共食いの証拠とした。',
+      why: '2006年にネスビットらが調べ直し、その骨は恐竜ではなく、ワニに近い小さな爬虫類のものだとわかった。',
     },
   },
 ];

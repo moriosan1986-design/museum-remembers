@@ -3,6 +3,7 @@
 import { t, LANGS, getLang } from './i18n.js';
 import { cardText } from '../data/archive.js';
 import { rooms } from '../data/rooms.js';
+import { anomalyById, oldVariant } from '../data/anomalies.js';
 import { art, hasNow, hasOld, exhibitSrc } from '../data/art-manifest.js';
 
 const esc = (s) =>
@@ -56,11 +57,13 @@ export function howtoHtml(cls = '') {
   );
 }
 
-// Pictures on a card, without the camera colours: the exhibit now, and its old look when that picture exists
+// Pictures on a card, without the camera colours: the exhibit now, and the old look of this card's
+// anomaly ('old' / 'old2') when that picture exists. A plaque card shows the picture of now only.
 export function cardArt(card, m = art) {
   const ex = rooms.flatMap((r) => r.exhibits).find((e) => e.nameKey === card.exhibitKey);
   if (!ex || !hasNow(ex.id, m)) return [];
-  return [exhibitSrc(ex.id), ...(hasOld(ex.id, m) ? [exhibitSrc(ex.id, 'old')] : [])];
+  const v = oldVariant(anomalyById(card.id));
+  return [exhibitSrc(ex.id), ...(v && hasOld(ex.id, m, v) ? [exhibitSrc(ex.id, v)] : [])];
 }
 
 // One archive card, full text
@@ -256,7 +259,7 @@ export function lastLogHtml(log) {
   );
 }
 
-// The archive list: the ten cards, then "R's last entry" once the true ending has been seen (lastLog given)
+// The archive list: every card (15), then "R's last entry" once the true ending has been seen (lastLog given)
 export function archiveListHtml(cards, opened, lastLog = null) {
   const isOpen = (c) => opened.includes(c.id);
   return (
