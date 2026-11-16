@@ -2,7 +2,7 @@
 
 import { rooms } from '../data/rooms.js';
 import { anomalies, anomalyById } from '../data/anomalies.js';
-import { NIGHT_SECONDS, LAST_NIGHT, nightConfig, typesNotice, ANOMALY_TYPES } from '../data/nights.js';
+import { NIGHT_SECONDS, LAST_NIGHT, nightConfig } from '../data/nights.js';
 import { cards, cardById } from '../data/archive.js';
 import { logFor } from '../data/logs.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
@@ -151,7 +151,6 @@ function goTitle() {
     cards: saved.cards,
     cardTotal: cards.length,
     endings: saved.endings,
-    types: ANOMALY_TYPES,
     onArchive: () => goArchive(),
     onStart: () => startNight(game.nightNo),
     onLang: (l) => {
@@ -183,7 +182,6 @@ function startNight(n) {
       beginMonitor(n);
     },
     logFor(n),
-    typesNotice(n),
   );
 }
 
@@ -214,7 +212,6 @@ function beginMonitor(n) {
   game.cam = 0;
   if (params.anomaly) game.night.force(params.anomaly);
   monitor.reset();
-  monitor.setNotice(typesNotice(n));
   show('monitor');
   startLoop();
 }
@@ -388,7 +385,6 @@ function setPaused(p) {
       },
       !!saved.reduceScare,
       { on: soundOn(), volume: audio.getLevel() },
-      game.night ? typesNotice(game.night.number) : [],
     );
   }
   game.last = performance.now();

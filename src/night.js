@@ -93,6 +93,16 @@ export class Night {
     return { h: Math.floor(total / 60), m: total % 60 };
   }
 
+  // Seconds of night left until dawn (nightSeconds .. 0). Game seconds, so ?fast=N makes it run N times faster.
+  get remaining() {
+    return Math.max(0, this.nightSeconds - this.t);
+  }
+
+  // How far the night is, 0 (start) .. 1 (dawn)
+  get progress() {
+    return this.nightSeconds > 0 ? Math.min(1, this.t / this.nightSeconds) : 1;
+  }
+
   // The room the player really sees: a camera with NO SIGNAL shows nothing.
   effectiveView(viewedRoom) {
     if (this.signalLoss && this.signalLoss.room === viewedRoom) return null;

@@ -30,11 +30,13 @@ export const logs = [
     en:
       'This place opened more than a hundred years ago. I read it in the old guidebooks in the office.\n' +
       'Every time the science changed, they built the models again. A new pose, new skin, a new name on the plaque. The old ones were never thrown away. They went downstairs, into the storeroom, wrapped in sheets.\n' +
+      "Don't trust the plaques either. Even the names go old.\n" +
       'I counted the inventory. Some animals have been made four times.\n' +
       'Four of the same animal, down there in the dark. Under us.',
     ja:
       'この博物館は、開館して100年以上になる。事務室の古い案内書に書いてあった。\n' +
       '学説が変わるたびに、模型は作り直されてきた。新しい姿勢、新しい皮膚、展示札の新しい名前。古いものは捨てられなかった。シーツにくるまれて、地下の収蔵庫へ下ろされた。\n' +
+      '札も信用するな。あれは名前まで古くなる。\n' +
       '目録を数えてみた。四回作り直された動物もいる。\n' +
       '同じ動物が四体、暗いところにいる。おれたちの下に。',
   },
@@ -46,12 +48,14 @@ export const logs = [
       'The door is dented. From the inside. Low and wide, the way something heavy leans when it has waited a long time.\n' +
       'The inventory has a column for why each one was put away. The same word, all the way down: error. Error. Error.\n' +
       'They were not errors when they were made. People stood in front of them and believed.\n' +
+      "A hall that goes dark is doing something it doesn't want seen. And remember which way they were facing.\n" +
       'I left the light on down there. I don’t know why.',
     ja:
       '昼間、収蔵庫へ下りてみた。明かりをつけて。\n' +
       '扉がへこんでいた。内側から。低く、広く。重いものが、長いあいだ待ちながら寄りかかっていたように。\n' +
       '目録には、しまった理由を書く欄がある。どれも同じ言葉だった。「誤り」。「誤り」。「誤り」。\n' +
       '作られたときは、誤りではなかった。その前に人が立って、信じていた。\n' +
+      '明かりが落ちた部屋は、見られたくないことをしている。それと、どっちを向いていたか、覚えておけ。\n' +
       '下の明かりは、つけたままにしてきた。なぜかは、わからない。',
   },
   {
