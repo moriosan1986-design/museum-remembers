@@ -9,8 +9,9 @@ import { parseParams } from './params.js';
 import { randomSeed } from './rng.js';
 import { Night } from './night.js';
 import { Monitor } from './camera.js';
-import { renderTitle, renderIntro, renderResult, renderPause, playFail } from './screens.js';
+import { renderTitle, renderIntro, renderResult, renderPause, playFail, FAIL_TIMING } from './screens.js';
 import { peekArtHtml } from './threat-art.js';
+import * as audio from './audio.js';
 
 const params = parseParams(window.location.search);
 if (params.reset) storage.clear();
@@ -49,6 +50,26 @@ function setReduceScare(v) {
   persist();
 }
 
+// ---------- sound ----------
+const soundOn = () => saved.sound === 'on';
+audio.configure({ enabled: soundOn(), level: saved.volume });
+
+// Called from clicks (user gesture): starts / stops the AudioContext right away
+function setSound(s) {
+  saved.sound = s === 'on' ? 'on' : 'off';
+  persist();
+  audio.setEnabled(soundOn());
+}
+
+function setVolume(v) {
+  audio.setLevel(v);
+  saved.volume = audio.getLevel();
+  persist();
+}
+
+// A saved "sound on" still needs a user gesture before the browser lets the audio start
+for (const type of ['pointerdown', 'keydown', 'touchend']) window.addEventListener(type, () => audio.unlock(), { capture: true });
+
 function persist() {
   storage.save(saved);
 }
@@ -78,9 +99,18 @@ function goTitle() {
   setPaused(false);
   game.night = null;
   show('title');
+  sound.reset();
+  audio.resetScene();
+  audio.startAmbience();
+  audio.setTitleCreaks(true);
   renderTitle(screens.title, {
     lang: getLang(),
     sound: saved.sound,
+    volume: audio.getLevel(),
+    onVolume: (v) => {
+      setVolume(v);
+      goTitle();
+    },
     reduceScare: !!saved.reduceScare,
     onReduceScare: (v) => {
       setReduceScare(v);
@@ -97,8 +127,7 @@ function goTitle() {
       goTitle();
     },
     onSound: (s) => {
-      saved.sound = s; // the sound itself comes in a later update
-      persist();
+      setSound(s);
       goTitle();
     },
   });
@@ -106,6 +135,9 @@ function goTitle() {
 
 function startNight(n) {
   stopFail();
+  audio.setTitleCreaks(false);
+  audio.resetScene();
+  audio.startAmbience();
   game.nightNo = n;
   show('intro');
   game.skipIntro = renderIntro(screens.intro, n, () => {
@@ -122,7 +154,17 @@ const monitor = new Monitor(screens.monitor, {
   onPause: () => setPaused(true),
 });
 
+// Night events -> sounds (or, with no sound, the waveform mark)
+const sound = audio.createSoundDirector({
+  rooms,
+  cue: (pan) => monitor.showCue(pan),
+  isOn: soundOn,
+  reduced: () => !!saved.reduceScare,
+  failDelay: (FAIL_TIMING.lightsOut + FAIL_TIMING.pause) / 1000,
+});
+
 function beginMonitor(n) {
+  sound.reset();
   const seed = params.seed || randomSeed();
   game.night = new Night({ number: n, config: nightConfig(n), rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS });
   game.cam = 0;
@@ -178,6 +220,7 @@ function canControl() {
 function selectCam(i) {
   if (!canControl() || game.night.locked) return;
   if (i < 0 || i >= rooms.length) return;
+  if (i !== game.cam) sound.onCamSwitch();
   game.cam = i;
 }
 
@@ -188,6 +231,7 @@ function stepCam(d) {
 function report(exId) {
   if (!canControl()) return;
   const res = game.night.report(rooms[game.cam].id, exId);
+  sound.onReport(res);
   if (res === 'fixed' || res === 'repelled') {
     monitor.sweep(performance.now());
     monitor.toast(t(res === 'fixed' ? 'report.fixed' : 'report.repelled'), 'ok');
@@ -213,8 +257,17 @@ function setPaused(p) {
           setReduceScare(v);
           setPaused(true);
         },
+        onSound: (s) => {
+          setSound(s);
+          setPaused(true);
+        },
+        onVolume: (v) => {
+          setVolume(v);
+          setPaused(true);
+        },
       },
       !!saved.reduceScare,
+      { on: soundOn(), volume: audio.getLevel() },
     );
   }
   game.last = performance.now();
@@ -228,9 +281,13 @@ function frame(now) {
   const night = game.night;
   if (!night) return;
   if (!game.paused) {
-    for (const ev of night.update(dt * params.fast, rooms[game.cam].id)) {
+    const viewed = rooms[game.cam].id;
+    const events = night.update(dt * params.fast, viewed);
+    for (const ev of events) {
       if (ev.type === 'tip') monitor.showTip(t(ev.key));
     }
+    sound.onEvents(events);
+    sound.update(dt, night, viewed);
   }
   monitor.update(night, game.cam, now);
   if (night.state !== 'playing') finishNight();
@@ -277,6 +334,7 @@ window.addEventListener('keydown', (e) => {
 });
 
 document.addEventListener('visibilitychange', () => {
+  audio.setHidden(document.hidden);
   if (document.hidden && game.screen === 'monitor' && !game.paused) setPaused(true);
 });
 

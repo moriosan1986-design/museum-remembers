@@ -17,7 +17,28 @@ function bindScareRow(el, onReduceScare) {
   el.querySelectorAll('[data-scare]').forEach((b) => b.addEventListener('click', () => onReduceScare(b.dataset.scare === 'on')));
 }
 
-// opts: { lang, sound, reduceScare, clearedNight, startNight, onStart, onLang, onSound, onReduceScare }
+// Settings row "Volume: Low / Mid / High" (title and pause)
+function volumeRowHtml(volume) {
+  const btns = [0, 1, 2]
+    .map((v) => `<button class="btn small ${volume === v ? 'selected' : 'ghost'}" data-volume="${v}">${esc(t(`volume.${v}`))}</button>`)
+    .join('');
+  return `<div class="title-row"><span class="row-label">${esc(t('settings.volume'))}</span>${btns}</div>`;
+}
+
+function bindVolumeRow(el, onVolume) {
+  if (!onVolume) return;
+  el.querySelectorAll('[data-volume]').forEach((b) => b.addEventListener('click', () => onVolume(Number(b.dataset.volume))));
+}
+
+// Pause: "Sound: ON / OFF"
+function soundRowHtml(on) {
+  const btns = [true, false]
+    .map((v) => `<button class="btn small ${on === v ? 'selected' : 'ghost'}" data-psound="${v ? 'on' : 'off'}">${esc(t(v ? 'common.on' : 'common.off'))}</button>`)
+    .join('');
+  return `<div class="title-row"><span class="row-label">${esc(t('settings.sound'))}</span>${btns}</div>`;
+}
+
+// opts: { lang, sound, volume, reduceScare, clearedNight, startNight, onStart, onLang, onSound, onVolume, onReduceScare }
 export function renderTitle(el, opts) {
   const soundBtns = ['on', 'off']
     .map((s) => `<button class="btn ${opts.sound === s ? 'selected' : 'ghost'}" data-sound="${s}">${esc(t(`sound.${s}`))}</button>`)
@@ -36,6 +57,7 @@ export function renderTitle(el, opts) {
       ? `<button class="btn big start-btn">${esc(startLabel)}</button>`
       : `<p class="title-prompt">${esc(t('title.soundPrompt'))}</p>`) +
     `<div class="title-row"><span class="row-label">${esc(t('title.sound'))}</span>${soundBtns}</div>` +
+    (opts.sound === 'on' ? volumeRowHtml(opts.volume) : '') +
     `<div class="title-row"><span class="row-label">${esc(t('title.language'))}</span>${langBtns}</div>` +
     scareRowHtml(!!opts.reduceScare) +
     `<div class="title-row"><button class="btn small ghost howto-btn">${esc(t('title.howto'))}</button>` +
@@ -50,6 +72,7 @@ export function renderTitle(el, opts) {
   if (start) start.addEventListener('click', () => opts.onStart());
   el.querySelectorAll('[data-sound]').forEach((b) => b.addEventListener('click', () => opts.onSound(b.dataset.sound)));
   bindScareRow(el, opts.onReduceScare);
+  bindVolumeRow(el, opts.onVolume);
   el.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => opts.onLang(b.dataset.lang)));
   const howto = el.querySelector('.howto');
   el.querySelector('.howto-btn').addEventListener('click', () => howto.classList.remove('hidden'));
@@ -99,14 +122,17 @@ export function renderResult(el, result, handlers) {
   el.querySelector('.title-btn').addEventListener('click', handlers.onTitle);
 }
 
-// handlers: { onResume, onQuit, onReduceScare }, reduceScare: current setting
-export function renderPause(el, seed, handlers, reduceScare = false) {
+// handlers: { onResume, onQuit, onReduceScare, onSound, onVolume }, reduceScare: current setting,
+// sound: { on, volume } current sound settings
+export function renderPause(el, seed, handlers, reduceScare = false, sound = { on: false, volume: 1 }) {
   el.innerHTML =
     `<div class="pause-wrap">` +
     `<h2>${esc(t('pause.title'))}</h2>` +
     `<div class="title-row"><button class="btn resume-btn">${esc(t('pause.resume'))}</button><button class="btn ghost quit-btn">${esc(
       t('pause.quit'),
     )}</button></div>` +
+    soundRowHtml(!!sound.on) +
+    volumeRowHtml(sound.volume) +
     scareRowHtml(reduceScare) +
     `<div class="howto-body small">${esc(t('howto.body'))}</div>` +
     `<div class="seed">${esc(t('pause.seed', { seed }))}</div>` +
@@ -114,6 +140,9 @@ export function renderPause(el, seed, handlers, reduceScare = false) {
   el.querySelector('.resume-btn').addEventListener('click', handlers.onResume);
   el.querySelector('.quit-btn').addEventListener('click', handlers.onQuit);
   bindScareRow(el, handlers.onReduceScare);
+  bindVolumeRow(el, handlers.onVolume);
+  if (handlers.onSound)
+    el.querySelectorAll('[data-psound]').forEach((b) => b.addEventListener('click', () => handlers.onSound(b.dataset.psound)));
 }
 
 // Timings of the failure (real milliseconds, not sped up by ?fast)

@@ -113,6 +113,7 @@ export class Monitor {
       `<div class="popup hidden"><div class="popup-q"></div><div class="popup-btns"><button class="btn small" data-act="yes"></button><button class="btn small ghost" data-act="no"></button></div></div>` +
       `<div class="toast"></div>` +
       `<div class="tip hidden"></div>` +
+      `<div class="cue"><svg viewBox="0 0 40 14" aria-hidden="true"><polyline points="0,7 6,7 9,3 12,11 15,1 18,13 21,4 24,10 27,6 30,7 40,7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></div>` +
       `</div>` +
       `<aside class="side">` +
       `<div class="clock"></div><div class="night-label"></div>` +
@@ -133,6 +134,7 @@ export class Monitor {
     this.toastEl = q('.toast');
     this.sweepEl = q('.sweep');
     this.tipEl = q('.tip');
+    this.cueEl = q('.cue');
     this.missingEl = q('.osd-missing');
     this.hud = {
       cam: q('.osd-cam'),
@@ -197,6 +199,8 @@ export class Monitor {
     this.lastKey = '';
     this.holdUntil = 0;
     this.toastEl.classList.remove('show');
+    clearTimeout(this._cueTimer);
+    this.cueEl.classList.remove('show');
     this.sweepEl.classList.remove('run');
     this.feed.classList.remove('locked', 'noise', 'nosignal', 'missing', 'dark');
     this._hudCache = {};
@@ -214,6 +218,16 @@ export class Monitor {
   hideTip() {
     clearTimeout(this._tipTimer);
     this.tipEl.classList.add('hidden');
+  }
+
+  // "No sound": a tiny waveform at the bottom edge for 0.5 s when something happens.
+  // pan -1 (left) .. 1 (right), same position as the sound would come from.
+  showCue(pan, ms = 500) {
+    const p = Math.max(-1, Math.min(1, Number(pan) || 0));
+    this.cueEl.style.left = `${50 + p * 44}%`;
+    this.cueEl.classList.add('show');
+    clearTimeout(this._cueTimer);
+    this._cueTimer = setTimeout(() => this.cueEl.classList.remove('show'), ms);
   }
 
   openPopup(exEl) {
