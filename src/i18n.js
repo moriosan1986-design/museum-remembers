@@ -23,9 +23,11 @@ export const dict = {
       'While you are not looking, the exhibits change. Click (or tap) a changed exhibit and report it to set it right.\n' +
       'A wrong report locks the cameras for 5 seconds while the system verifies.\n' +
       'An exhibit left changed for too long steps down from its pedestal and comes along the corridor (CAM 6) toward you. Report its shadow in the corridor to send it back.\n' +
-      'It does not move while CAM 6 is on screen. If it reaches you, the night is lost.\n\n' +
+      'It does not move while CAM 6 is on screen. If it reaches you, the night is lost.\n' +
+      'Hold "Day record" (or Space) to see the room as it should look, and compare. The clock keeps running, and you cannot report meanwhile (not on CAM 6).\n\n' +
       'Left Shift / Right Shift: previous / next camera\n' +
       '← → or A D, number keys 1–6, or the camera list: switch cameras\n' +
+      'Space (hold): day record\n' +
       'Esc: pause\n\n' +
       'On Windows, pressing Shift five times may open the Sticky Keys dialog. If it appears, choose "No", or use the ← → keys.',
 
@@ -89,6 +91,33 @@ export const dict = {
     'osd.missing': 'UNABLE TO CONFIRM EXHIBIT',
     'osd.noSignal': 'NO SIGNAL',
     'tip.absent': 'An exhibit has left its pedestal. Check the corridor (CAM 6).',
+    'tip.archive': 'Hold "Day record" to compare with how the room should look.',
+
+    'type.old': 'Old shape',
+    'type.duplicate': 'One extra',
+    'type.vanish': 'Missing',
+    'type.label': 'Plaque changed',
+    'type.dark': 'Lights out',
+    'type.flip': 'Facing the wrong way',
+    'notice.new': 'NEW',
+    'intro.notice': 'Watch for tonight',
+    'hud.tonight': "Tonight's anomalies",
+    'hud.archive': 'Day record (hold Space)',
+    'hud.missed': 'Missed: CAM {n} ({type})',
+    'osd.archive': 'ARCHIVE PHOTO',
+    'explain.old': 'It had gone back to an old reconstruction.',
+    'explain.duplicate': 'There was one too many.',
+    'explain.vanish': 'The exhibit was missing.',
+    'explain.label': 'The plaque had been rewritten.',
+    'explain.dark': 'The lights were out.',
+    'explain.flip': 'It was facing the wrong way.',
+    'howto.types': 'Kinds of anomaly',
+    'howto.type.old': 'An exhibit takes the shape of an old scientific idea.',
+    'howto.type.duplicate': 'One more of the same exhibit stands beside it.',
+    'howto.type.vanish': 'An exhibit is gone from its place.',
+    'howto.type.label': 'The plaque under an exhibit says something else.',
+    'howto.type.dark': 'The lights of the whole room go out. Report any exhibit there.',
+    'howto.type.flip': 'An exhibit faces the other way, mirrored.',
 
     'settings.reduceScare': 'Reduce jump scares',
     'settings.sound': 'Sound',
@@ -169,9 +198,11 @@ export const dict = {
       '見ていない間に、展示が変わります。変わった展示をクリック（タップ）して報告すると、元に戻ります。\n' +
       'まちがった報告をすると、照合のためカメラが5秒間操作できなくなります。\n' +
       '変わったまま放っておいた展示は、台からおりて廊下（CAM 6）を警備室へ近づいてきます。廊下の影を報告すると追い返せます。\n' +
-      'CAM 6 を映している間は、影は動きません。たどり着かれると失敗です。\n\n' +
+      'CAM 6 を映している間は、影は動きません。たどり着かれると失敗です。\n' +
+      '「昼の記録」（または Space）を押している間、その部屋の正しい姿が映り、見比べられます。その間も時計は進み、報告はできません（CAM 6 では使えません）。\n\n' +
       '左 Shift／右 Shift：前のカメラ／次のカメラ\n' +
       '← → または A D、数字キー 1〜6、カメラ一覧：カメラの切り替え\n' +
+      'Space（押している間）：昼の記録\n' +
       'Esc：一時停止\n\n' +
       'Windows では Shift を5回続けて押すと「固定キー機能」の確認が出ることがあります。出たら「いいえ」を選ぶか、← → キーを使ってください。',
 
@@ -235,6 +266,33 @@ export const dict = {
     'osd.missing': '展示物を確認できません',
     'osd.noSignal': 'NO SIGNAL',
     'tip.absent': '展示が台を離れました。廊下（CAM 6）を確認してください',
+    'tip.archive': '『昼の記録』を押すと、もとの姿と見比べられます',
+
+    'type.old': '姿が古くなる',
+    'type.duplicate': '1体増える',
+    'type.vanish': 'いなくなる',
+    'type.label': '札が書き換わる',
+    'type.dark': '照明が落ちる',
+    'type.flip': '向きが逆になる',
+    'notice.new': 'NEW',
+    'intro.notice': '今夜の注意',
+    'hud.tonight': '今夜の異変',
+    'hud.archive': '昼の記録（Space 長押し）',
+    'hud.missed': '見逃し：CAM {n}（{type}）',
+    'osd.archive': '記録写真',
+    'explain.old': '古い学説の姿に戻っていました',
+    'explain.duplicate': '1体多くなっていました',
+    'explain.vanish': '展示がなくなっていました',
+    'explain.label': '札が書き換えられていました',
+    'explain.dark': '照明が落ちていました',
+    'explain.flip': '向きが逆になっていました',
+    'howto.types': '異変の種類',
+    'howto.type.old': '展示が、昔の学説の姿になる',
+    'howto.type.duplicate': '同じ展示が、もう1体ならぶ',
+    'howto.type.vanish': '展示が、その場所から消える',
+    'howto.type.label': '展示の下の札が、別の言葉になる',
+    'howto.type.dark': '部屋全体の照明が落ちる。その部屋のどれかの展示を報告する',
+    'howto.type.flip': '展示が、左右反対の向きになる',
 
     'settings.reduceScare': '驚かし演出を弱める',
     'settings.sound': '音',

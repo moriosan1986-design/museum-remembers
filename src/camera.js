@@ -5,6 +5,7 @@ import { silhouetteSvg, VIEW_W, VIEW_H } from './silhouettes.js';
 import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc } from '../data/art-manifest.js';
 import { SHADOW } from './anomaly-engine.js';
 import { shadowArtHtml } from './threat-art.js';
+import { noticeHtml } from './screens.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -30,8 +31,8 @@ export function viewState(room, activeDefs, absentIds = [], extra = [], unknown 
       flip: fx.type === 'flip',
       gone: fx.type === 'vanish' || absent,
       absent,
-      dx: fx.type === 'shift' ? fx.dx || 0 : 0,
-      dy: fx.type === 'shift' ? fx.dy || 0 : 0,
+      dx: 0,
+      dy: 0,
       labelKey: fx.type === 'label' ? fx.labelKey : ex.nameKey,
     };
     items.push(base);
@@ -193,16 +194,54 @@ function shadowHtml(sh) {
   return `<div class="exhibit shadow ${sh.near ? 'near' : 'far'}" data-ex="${esc(SHADOW)}"><div class="figure">${shadowArtHtml(sh.ex)}</div></div>`;
 }
 
+// What the feed shows for this room: { html, dark, missing }. No DOM needed.
+//   archive: true -> the daytime record photo: the room as it should be (every exhibit in its look of now,
+//            facing its usual way, one of each, its own plaque, lights on, nobody gone). The fixed things of
+//            the night (fixtures) are not anomalies, so they are in the photo too.
+export function feedScene(room, night, { archive = false } = {}) {
+  const engine = night.engine;
+  const extra = night.fixturesIn ? night.fixturesIn(room.id) : [];
+  const findExhibit = (r, e) => {
+    const rm = night.rooms.find((x) => x.id === r);
+    return rm ? rm.exhibits.find((x) => x.id === e) || null : null;
+  };
+  let html = roomBackHtml(room);
+  if (archive) {
+    const { items } = viewState(room, [], [], extra, null);
+    return { html: html + sceneHtml(items), dark: false, missing: false };
+  }
+  const unknown = night.unknown && night.unknown.room === room.id ? night.unknown : null;
+  const { dark, items, missing } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id), extra, unknown);
+  if (room.corridor) {
+    if (!hasRoom(room.id)) html += corridorHtml();
+    const sh = shadowState(night.threat, findExhibit);
+    if (sh) html += shadowHtml(sh);
+  }
+  return { html: html + sceneHtml(items), dark, missing };
+}
+
+// The one line after a right report: what the anomaly was (i18n key)
+export function explainKey(def) {
+  return `explain.${def.effect.type}`;
+}
+
+// Gap (ms) between two lines at the bottom of the feed, so they never overlap
+export const LINE_GAP = 350;
+
 export class Monitor {
-  constructor(root, { rooms, onSelectCam, onStep, onReport, onPause, onChoose = () => {} }) {
+  constructor(root, { rooms, onSelectCam, onStep, onReport, onPause, onChoose = () => {}, onArchive = () => {} }) {
     this.root = root;
     this.rooms = rooms;
     this.corridorCam = rooms.findIndex((r) => r.corridor);
-    this.cb = { onSelectCam, onStep, onReport, onPause, onChoose };
+    this.cb = { onSelectCam, onStep, onReport, onPause, onChoose, onArchive };
     this.lastKey = '';
     this.holdUntil = 0;
     this.popupFor = null;
     this.unknownHere = null; // exhibit id of the finale shape on the camera now, or null
+    this.notice = []; // kinds of anomaly of this night (typesNotice)
+    this.lines = []; // lines waiting to be shown at the bottom of the feed: [{ text, ms }]
+    this.lineBusy = false;
+    this.missedNote = null; // { text, until } "Missed: CAM n (kind)" in the warnings for a moment
     this.hud = {};
     this.build();
   }
@@ -219,6 +258,7 @@ export class Monitor {
       `<div class="darkness"></div><div class="tint"></div><div class="scanlines"></div><div class="vignette"></div>` +
       `<div class="noise-fx"></div>` +
       `<div class="osd osd-cam"></div>` +
+      `<div class="osd osd-archive"></div>` +
       `<div class="osd osd-missing"></div>` +
       `<div class="osd osd-rec"><span class="rec-dot"></span><span class="rec-text">REC</span> <span class="rec-time"></span></div>` +
       `<div class="nosignal-fx"><div class="nosignal-text"></div></div>` +
@@ -237,8 +277,10 @@ export class Monitor {
         .map((r, i) => `<button class="cam-btn" data-cam="${i}"><span class="cam-no"></span><span class="cam-name"></span></button>`)
         .join('')}</div>` +
       `<div class="cam-step"><button class="btn small ghost" data-step="-1"></button><button class="btn small ghost" data-step="1"></button></div>` +
+      `<button class="btn small archive-photo-btn" type="button"></button>` +
       `<div class="side-title warn-title"></div><div class="warn-body"></div>` +
       `<div class="reported"></div>` +
+      `<div class="tonight"></div>` +
       `<button class="btn small ghost pause-btn"></button>` +
       `</aside>`;
 
@@ -252,6 +294,9 @@ export class Monitor {
     this.tipEl = q('.tip');
     this.cueEl = q('.cue');
     this.missingEl = q('.osd-missing');
+    this.archiveEl = q('.osd-archive');
+    this.archiveBtn = q('.archive-photo-btn');
+    this.tonightEl = q('.tonight');
     this.hud = {
       cam: q('.osd-cam'),
       recTime: q('.rec-time'),
@@ -269,6 +314,22 @@ export class Monitor {
       b.addEventListener('click', () => this.cb.onStep(Number(b.dataset.step))),
     );
     q('.pause-btn').addEventListener('click', () => this.cb.onPause());
+    // Daytime record: only while pressed (mouse button / finger held down)
+    const press = (e) => {
+      e.preventDefault();
+      if (this.archiveBtn.setPointerCapture && e.pointerId !== undefined) {
+        try {
+          this.archiveBtn.setPointerCapture(e.pointerId);
+        } catch {
+          /* not capturable: release still comes from pointerup / pointerleave */
+        }
+      }
+      this.cb.onArchive(true);
+    };
+    const release = () => this.cb.onArchive(false);
+    this.archiveBtn.addEventListener('pointerdown', press);
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) this.archiveBtn.addEventListener(type, release);
+    this.archiveBtn.addEventListener('contextmenu', (e) => e.preventDefault()); // long press on phones
     this.tipEl.addEventListener('click', (e) => {
       e.stopPropagation();
       this.hideTip();
@@ -286,7 +347,7 @@ export class Monitor {
       }
       if (e.target.closest('.popup')) return;
       const ex = e.target.closest('.exhibit');
-      const blocked = this.feed.classList.contains('locked') || this.feed.classList.contains('nosignal');
+      const blocked = ['locked', 'nosignal', 'archive'].some((c) => this.feed.classList.contains(c));
       if (ex && !blocked) this.openPopup(ex);
       else this.closePopup();
     });
@@ -305,7 +366,16 @@ export class Monitor {
     this.hud.verify.textContent = t('report.verifying');
     this.root.querySelector('.nosignal-text').textContent = t('osd.noSignal');
     this.missingEl.textContent = t('osd.missing');
+    this.archiveEl.textContent = t('osd.archive');
+    this.archiveBtn.textContent = t('hud.archive');
+    this.tonightEl.innerHTML = noticeHtml(this.notice, 'hud.tonight', 'side-notice');
     this.lastKey = '';
+  }
+
+  // The kinds of anomaly of this night (typesNotice), shown under "Reported"
+  setNotice(list) {
+    this.notice = list || [];
+    this.tonightEl.innerHTML = noticeHtml(this.notice, 'hud.tonight', 'side-notice');
   }
 
   reset() {
@@ -315,14 +385,22 @@ export class Monitor {
     this.holdUntil = 0;
     this.toastEl.classList.remove('show');
     clearTimeout(this._cardTimer);
+    this.lines = [];
+    this.lineBusy = false;
     this.cardEl.classList.remove('show');
+    this.missedNote = null;
     this.unknownHere = null;
     clearTimeout(this._cueTimer);
     this.cueEl.classList.remove('show');
     this.sweepEl.classList.remove('run');
-    this.feed.classList.remove('locked', 'noise', 'nosignal', 'missing', 'dark');
+    this.feed.classList.remove('locked', 'noise', 'nosignal', 'missing', 'dark', 'archive');
     this._hudCache = {};
     this.applyText();
+  }
+
+  // "Missed: CAM n (kind)" in the warnings for ms (a plain anomaly faded unreported)
+  noteMissed(text, now, ms = 3000) {
+    this.missedNote = { text, until: now + ms };
   }
 
   // One-time explanation on the feed. Click to close, or it goes away by itself.
@@ -377,12 +455,34 @@ export class Monitor {
     this.popup.style.top = `${py}px`;
   }
 
-  // One line at the bottom when an archive card opens. Play goes on.
-  showCard(text, ms = 3200) {
-    this.cardEl.textContent = text;
-    this.cardEl.classList.add('show');
+  // One line at the bottom of the feed (what a fixed anomaly was, or an archive card opening). Play goes on.
+  // Lines come one after another, never on top of each other. delay: ms before this one may start.
+  showLine(text, ms = 2000, delay = 0) {
+    this.lines.push({ text, ms, delay });
+    if (!this.lineBusy) this.nextLine();
+  }
+
+  nextLine() {
+    const it = this.lines.shift();
+    if (!it) {
+      this.lineBusy = false;
+      return;
+    }
+    this.lineBusy = true;
     clearTimeout(this._cardTimer);
-    this._cardTimer = setTimeout(() => this.cardEl.classList.remove('show'), ms);
+    this._cardTimer = setTimeout(() => {
+      this.cardEl.textContent = it.text;
+      this.cardEl.classList.add('show');
+      this._cardTimer = setTimeout(() => {
+        this.cardEl.classList.remove('show');
+        this._cardTimer = setTimeout(() => this.nextLine(), LINE_GAP);
+      }, it.ms);
+    }, it.delay);
+  }
+
+  // The line when an archive card opens
+  showCard(text, ms = 3200) {
+    this.showLine(text, ms);
   }
 
   closePopup() {
@@ -404,32 +504,26 @@ export class Monitor {
     this.holdUntil = now + 300; // change the picture while the line passes
   }
 
-  renderScene(room, night) {
-    const engine = night.engine;
-    const unknown = night.unknown && night.unknown.room === room.id ? night.unknown : null;
+  renderScene(room, night, archive = false) {
+    const unknown = !archive && night.unknown && night.unknown.room === room.id ? night.unknown : null;
     this.unknownHere = unknown ? unknown.exhibit : null;
-    const extra = night.fixturesIn ? night.fixturesIn(room.id) : [];
-    const { dark, items, missing } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id), extra, unknown);
-    let html = roomBackHtml(room);
-    if (room.corridor) {
-      if (!hasRoom(room.id)) html += corridorHtml();
-      const sh = shadowState(night.threat, (r, e) => this.findExhibit(r, e));
-      if (sh) html += shadowHtml(sh);
-    }
-    html += sceneHtml(items);
+    const { html, dark, missing } = feedScene(room, night, { archive });
     this.scene.innerHTML = html;
     this.feed.classList.toggle('dark', dark);
     this.feed.classList.toggle('missing', missing);
+    this.feed.classList.toggle('archive', archive);
   }
 
   // Called every frame
   update(night, camIndex, now) {
     const room = this.rooms[camIndex];
-    const key = `${camIndex}:${night.engine.version}`;
-    if (key !== this.lastKey && now >= this.holdUntil) {
+    const archive = night.isArchive ? night.isArchive(room.id) : false;
+    const key = `${camIndex}:${night.engine.version}:${archive ? 'a' : ''}`;
+    if (archive && key !== this.lastKey) this.closePopup();
+    if (key !== this.lastKey && (now >= this.holdUntil || archive || this.lastKey.endsWith(':a'))) {
       if (camIndex !== Number(this.lastKey.split(':')[0])) this.closePopup();
       this.lastKey = key;
-      this.renderScene(room, night);
+      this.renderScene(room, night, archive);
     }
 
     const c = this._hudCache || (this._hudCache = {});
@@ -453,12 +547,16 @@ export class Monitor {
     const unknownCam = night.unknown ? this.rooms.findIndex((r) => r.id === night.unknown.room) : -1;
     let warn = '';
     let warnCls = '';
+    if (this.missedNote && now >= this.missedNote.until) this.missedNote = null;
     if (unknownCam >= 0) {
       warn = t('hud.unknown', { n: unknownCam + 1 });
       warnCls = 'hint';
     } else if (threat) {
       warn = t(threat.stage === 'door' ? 'hud.door' : 'hud.corridor', { n: corridorNo });
       warnCls = 'alert';
+    } else if (this.missedNote) {
+      warn = this.missedNote.text;
+      warnCls = 'hint';
     } else if (absentCams.length) {
       warn = t('hud.absent', { n: absentCams.map((i) => i + 1).join(', ') });
       warnCls = 'hint';
@@ -507,6 +605,16 @@ export class Monitor {
       this.feed.classList.toggle('locked', locked);
       this.root.querySelector('.side').classList.toggle('locked', locked);
       if (locked) this.closePopup();
+    }
+
+    // the daytime record button: pressed look while shown, greyed where it cannot be used (CAM 6, NO SIGNAL…)
+    const canArchive = archive || (night.canArchive ? night.canArchive(room.id) : false);
+    const btnState = `${archive ? 'on' : ''}:${canArchive ? '' : 'off'}`;
+    if (c.archiveBtn !== btnState) {
+      c.archiveBtn = btnState;
+      this.archiveBtn.classList.toggle('pressed', archive);
+      this.archiveBtn.classList.toggle('off', !canArchive);
+      this.archiveBtn.setAttribute('aria-disabled', String(!canArchive));
     }
   }
 }

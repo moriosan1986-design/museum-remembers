@@ -12,9 +12,10 @@ Made for **GitHub Game Off 2026** (theme: **SHIFT**).
 
 ## How to play
 
-You are the night guard. Survive from 0:00 to 6:00 AM (3 minutes).
+You are the night guard. Survive from 0:00 to 6:00 AM (2 minutes).
 
-- While you are not looking at a camera, exhibits in that room change: an old-theory pose, a mirrored model, a missing or extra exhibit, a wrong plaque, lights out…
+- While you are not looking at a camera, exhibits in that room change. Six kinds: **old shape** (an old-theory reconstruction), **one extra**, **missing**, **plaque changed**, **lights out**, **facing the wrong way**. Night 1 has the first three; the plaque comes on night 2, lights and facing on night 3. The night start screen and the side panel list tonight's kinds.
+- Hold **Day record** (or Space) to see the room on screen as it should look and compare (not on CAM 6 / NO SIGNAL; the clock keeps running and you cannot report meanwhile).
 - Click (or tap) a changed exhibit and choose **Report** to set it right.
 - A wrong report locks the cameras for 5 seconds while the system verifies.
 - An exhibit left changed for too long steps down from its pedestal, then appears in the corridor outside the security room (CAM 6) and comes closer. Report its shadow in the corridor to send it back. If it reaches the door and gets in, the night is lost.
@@ -30,6 +31,7 @@ You are the night guard. Survive from 0:00 to 6:00 AM (3 minutes).
 | Previous / next camera | Left Shift / Right Shift, ← / →, A / D |
 | Jump to a camera | 1–6, or click the camera list |
 | Report | Click / tap an exhibit |
+| Day record (compare) | Hold Space, or hold the button |
 | Pause | Esc |
 
 On Windows, pressing Shift five times may open the Sticky Keys dialog. If it appears, choose "No", or use the ← → keys.

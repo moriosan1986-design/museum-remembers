@@ -20,8 +20,12 @@
 //   noise               : null, or { everyMin, everyMax, durMin, durMax } seconds: picture noise on the watched camera
 //   signalLoss          : null, or { everyMin, everyMax, durMin, durMax } seconds: one camera shows NO SIGNAL
 //                         (that room counts as not watched)
-//   scripted            : fixed anomalies [{ at, anomaly, hintAfter, hintCam }]
-//                         (waits until the player is not looking at that room)
+//   types               : anomaly kinds that can appear this night (effect types of data/anomalies.js, see
+//                         ANOMALY_TYPES). The night start screen and the monitor list them ("Watch for tonight").
+//                         Scripted / debug-forced anomalies are not limited by it.
+//   scripted            : fixed anomalies [{ at, anomaly, hintAfter, hintCam, hintTip }]
+//                         (waits until the player is not looking at that room; hintTip: i18n key of a tip
+//                         shown with the hint)
 //   fixtures            : fixed extra things in a room for the whole night, not anomalies
 //                         [{ room, exhibit: { id, nameKey, x, y, w, kind: 'plaque' } }]
 //                         (reporting one is a wrong report: "No anomaly")
@@ -29,13 +33,16 @@
 //                         anomaly and camera trouble stops, and the exhibit takes the look (src/silhouettes.js)
 //                         that no restoration ever had. Reporting it offers two choices instead of a report.
 
-export const NIGHT_SECONDS = 180;
+export const NIGHT_SECONDS = 120;
 export const LAST_NIGHT = 5;
+
+// Every kind of anomaly, in the order they are listed to the player
+export const ANOMALY_TYPES = ['old', 'duplicate', 'vanish', 'label', 'dark', 'flip'];
 
 const night1 = {
   night: 1,
-  spawnMin: 25,
-  spawnMax: 35,
+  spawnMin: 15,
+  spawnMax: 22,
   maxActive: 3,
   theoryRatio: 0.5,
   newTheory: 2,
@@ -48,7 +55,8 @@ const night1 = {
   absentTip: true,
   noise: null,
   signalLoss: null,
-  scripted: [{ at: 15, anomaly: 'trex-upright', hintAfter: 30, hintCam: 3 }],
+  types: ['old', 'duplicate', 'vanish'],
+  scripted: [{ at: 8, anomaly: 'trex-upright', hintAfter: 20, hintCam: 3, hintTip: 'tip.archive' }],
   fixtures: [],
   finale: null,
 };
@@ -61,19 +69,21 @@ export const nights = [
     // the plain anomalies get harder to tell apart: a little picture noise
     ...later,
     night: 2,
-    spawnMin: 20,
-    spawnMax: 30,
+    spawnMin: 13,
+    spawnMax: 20,
     absentAfter: 40,
+    types: ['old', 'duplicate', 'vanish', 'label'],
     noise: { everyMin: 20, everyMax: 35, durMin: 0.3, durMax: 0.8 },
   },
   {
     // the cameras stop being trustworthy
     ...later,
     night: 3,
-    spawnMin: 16,
-    spawnMax: 26,
+    spawnMin: 11,
+    spawnMax: 17,
     maxActive: 4,
     absentAfter: 35,
+    types: [...ANOMALY_TYPES],
     noise: { everyMin: 12, everyMax: 25, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 40, everyMax: 60, durMin: 3, durMax: 5 },
   },
@@ -81,11 +91,12 @@ export const nights = [
     // the busiest night
     ...later,
     night: 4,
-    spawnMin: 14,
-    spawnMax: 22,
+    spawnMin: 10,
+    spawnMax: 15,
     maxActive: 4,
     theoryRatio: 0.6,
     absentAfter: 30,
+    types: [...ANOMALY_TYPES],
     noise: { everyMin: 12, everyMax: 25, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 25, everyMax: 45, durMin: 3, durMax: 6 },
   },
@@ -93,11 +104,12 @@ export const nights = [
     // the last night: the guard's plaque in the Prep Lab, and the unknown shape at 5:30
     ...later,
     night: 5,
-    spawnMin: 12,
-    spawnMax: 20,
+    spawnMin: 9,
+    spawnMax: 14,
     maxActive: 5,
     theoryRatio: 0.6,
     absentAfter: 28,
+    types: [...ANOMALY_TYPES],
     noise: { everyMin: 8, everyMax: 16, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 25, everyMax: 45, durMin: 3, durMax: 6 },
     fixtures: [{ room: 'preplab', exhibit: { id: 'guard-plaque', nameKey: 'ex.guardPlaque', x: 38, y: 46, w: 12, kind: 'plaque' } }],
@@ -111,4 +123,12 @@ export function nightConfig(n) {
   if (found) return found;
   const last = nights[nights.length - 1];
   return { ...last, night: n, scripted: [], fixtures: [], finale: null };
+}
+
+// "Watch for tonight": the kinds of anomaly of night n, in ANOMALY_TYPES order.
+// isNew: the night before did not have it (night 1: all of its kinds are new).
+export function typesNotice(n) {
+  const cur = nightConfig(n).types || ANOMALY_TYPES;
+  const prev = n > 1 ? nightConfig(n - 1).types || ANOMALY_TYPES : [];
+  return ANOMALY_TYPES.filter((type) => cur.includes(type)).map((type) => ({ type, isNew: !prev.includes(type) }));
 }

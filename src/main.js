@@ -1,8 +1,8 @@
 // Entry point: screens flow, input, game loop.
 
 import { rooms } from '../data/rooms.js';
-import { anomalies } from '../data/anomalies.js';
-import { NIGHT_SECONDS, LAST_NIGHT, nightConfig } from '../data/nights.js';
+import { anomalies, anomalyById } from '../data/anomalies.js';
+import { NIGHT_SECONDS, LAST_NIGHT, nightConfig, typesNotice, ANOMALY_TYPES } from '../data/nights.js';
 import { cards, cardById } from '../data/archive.js';
 import { logFor } from '../data/logs.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
@@ -10,10 +10,12 @@ import * as storage from './storage.js';
 import { parseParams } from './params.js';
 import { randomSeed } from './rng.js';
 import { Night } from './night.js';
-import { Monitor } from './camera.js';
+import { Monitor, explainKey } from './camera.js';
 import { renderTitle, renderIntro, renderResult, renderPause, renderArchive, renderEnding, cardLine, playFail, FAIL_TIMING } from './screens.js';
 import { peekArtHtml } from './threat-art.js';
 import * as audio from './audio.js';
+
+const SWEEP_MS = 700; // the report sweep line (style.css .sweep.run); the "what it was" line comes after it
 
 const params = parseParams(window.location.search);
 if (params.reset) storage.clear();
@@ -149,6 +151,7 @@ function goTitle() {
     cards: saved.cards,
     cardTotal: cards.length,
     endings: saved.endings,
+    types: ANOMALY_TYPES,
     onArchive: () => goArchive(),
     onStart: () => startNight(game.nightNo),
     onLang: (l) => {
@@ -180,6 +183,7 @@ function startNight(n) {
       beginMonitor(n);
     },
     logFor(n),
+    typesNotice(n),
   );
 }
 
@@ -190,6 +194,7 @@ const monitor = new Monitor(screens.monitor, {
   onReport: (exId) => report(exId),
   onChoose: (c) => choose(c),
   onPause: () => setPaused(true),
+  onArchive: (on) => setArchive(on),
 });
 
 // Night events -> sounds (or, with no sound, the waveform mark)
@@ -209,6 +214,7 @@ function beginMonitor(n) {
   game.cam = 0;
   if (params.anomaly) game.night.force(params.anomaly);
   monitor.reset();
+  monitor.setNotice(typesNotice(n));
   show('monitor');
   startLoop();
 }
@@ -221,6 +227,7 @@ function stopFail() {
 function finishNight() {
   stopLoop();
   const n = game.night;
+  n.stopArchive();
   if (n.state === 'cleared') {
     saved.clearedNight = Math.max(saved.clearedNight || 0, n.number);
     if (n.choice) storage.addUnique(saved, 'endings', n.choice);
@@ -303,7 +310,25 @@ function selectCam(i) {
   if (!canControl() || game.night.locked) return;
   if (i < 0 || i >= rooms.length) return;
   if (i !== game.cam) sound.onCamSwitch();
+  // still holding the daytime record: it follows to the new camera (where it can be used)
+  const held = game.night.stopArchive();
   game.cam = i;
+  if (held) game.night.startArchive(rooms[i].id);
+}
+
+// Daytime record photo: on while the button / Space is held
+function setArchive(on) {
+  const night = game.night;
+  if (!night) return;
+  if (!on) {
+    night.stopArchive();
+    return;
+  }
+  if (!canControl() || night.archiveRoom !== null) return;
+  if (night.startArchive(rooms[game.cam].id)) {
+    monitor.closePopup();
+    sound.onCamSwitch(); // a short click, like the camera switch
+  }
 }
 
 function stepCam(d) {
@@ -317,6 +342,8 @@ function report(exId) {
   if (res === 'fixed' || res === 'repelled') {
     monitor.sweep(performance.now());
     monitor.toast(t(res === 'fixed' ? 'report.fixed' : 'report.repelled'), 'ok');
+    // what it was, once the sweep has passed (then the card line, if a card opens)
+    if (res === 'fixed' && game.night.lastDef) monitor.showLine(t(explainKey(game.night.lastDef)), 2000, SWEEP_MS);
     openCards();
   } else if (res === 'absent') {
     monitor.toast(t('report.absent'), 'bad');
@@ -338,6 +365,7 @@ function setPaused(p) {
   game.paused = p && game.screen === 'monitor';
   pauseEl.classList.toggle('hidden', !game.paused);
   if (game.paused) {
+    if (game.night) game.night.stopArchive();
     monitor.closePopup();
     renderPause(
       pauseEl,
@@ -360,6 +388,7 @@ function setPaused(p) {
       },
       !!saved.reduceScare,
       { on: soundOn(), volume: audio.getLevel() },
+      game.night ? typesNotice(game.night.number) : [],
     );
   }
   game.last = performance.now();
@@ -377,6 +406,12 @@ function frame(now) {
     const events = night.update(dt * params.fast, viewed);
     for (const ev of events) {
       if (ev.type === 'tip') monitor.showTip(t(ev.key));
+      if (ev.type === 'hint' && ev.tip) monitor.showTip(t(ev.tip));
+      if (ev.type === 'missed') {
+        const def = anomalyById(ev.id);
+        const cam = rooms.findIndex((r) => r.id === ev.room) + 1;
+        if (def && cam > 0) monitor.noteMissed(t('hud.missed', { n: cam, type: t(`type.${def.effect.type}`) }), now);
+      }
       if (ev.type === 'unknown') {
         monitor.closePopup();
         monitor.hideTip();
@@ -427,6 +462,12 @@ window.addEventListener('keydown', (e) => {
   }
   if (game.paused) return;
   const code = e.code;
+  if (code === 'Space') {
+    // held: daytime record (also keeps a focused button from being pressed by Space)
+    e.preventDefault();
+    if (!e.repeat) setArchive(true);
+    return;
+  }
   if (code === 'ShiftLeft' || code === 'ShiftRight') {
     if (e.repeat) return;
     stepCam(code === 'ShiftLeft' ? -1 : 1);
@@ -441,6 +482,14 @@ window.addEventListener('keydown', (e) => {
   }
   e.preventDefault();
 });
+
+window.addEventListener('keyup', (e) => {
+  if (e.code !== 'Space') return;
+  if (game.screen === 'monitor') e.preventDefault();
+  setArchive(false);
+});
+// letting go outside the window / switching apps ends the photo too
+window.addEventListener('blur', () => setArchive(false));
 
 document.addEventListener('visibilitychange', () => {
   audio.setHidden(document.hidden);
