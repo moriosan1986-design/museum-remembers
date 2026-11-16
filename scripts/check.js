@@ -15,7 +15,9 @@ import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
-import { viewState, formatClock } from '../src/camera.js';
+import { viewState, formatClock, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED } from '../src/camera.js';
+import { art, manifestFiles, roomSrc } from '../data/art-manifest.js';
+import { cardArt } from '../src/screens.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
 import * as audio from '../src/audio.js';
@@ -1074,6 +1076,197 @@ section('finale');
     }
     return n4.state === 'cleared' && n4.unknown === null && n4.choice === null;
   })());
+}
+
+// ---------- art: list vs files, art or silhouette, pedestal ----------
+section('art');
+const rel = (f) => relative(ROOT, f).split('\\').join('/');
+const allExhibits = rooms.flatMap((r) => r.exhibits);
+const exOf = (id) => allExhibits.find((e) => e.id === id);
+const roomOf = (id) => rooms.find((r) => r.id === id);
+{
+  const artFiles = files.map(rel).filter((f) => /^assets\/(exhibits|rooms)\//.test(f));
+  const want = manifestFiles(art, nightConfig(LAST_NIGHT).finale.exhibit);
+  const notThere = want.filter((f) => !artFiles.includes(f));
+  const notListed = artFiles.filter((f) => !want.includes(f));
+  check('art list: every listed picture exists', notThere.length === 0, notThere.join(', '));
+  check('art list: every picture in assets/ is listed', notListed.length === 0, notListed.join(', '));
+  check('art list: the 13 pictures of now', art.now.length === 13 && ['trex', 'iguanodon', 'velociraptor', 'spinosaurus', 'oviraptor', 'apatosaurus', 'diplodocus', 'brachiosaurus', 'stegosaurus', 'coelophysis', 'plateosaurus', 'eoraptor', 'elasmosaurus'].every((id) => art.now.includes(id)));
+  for (const k of ['now', 'old', 'rooms']) check(`art list: ${k} has no duplicates`, new Set(art[k]).size === art[k].length);
+  check('art list: now / old ids are exhibits', [...art.now, ...art.old].every((id) => !!exOf(id)), [...art.now, ...art.old].filter((id) => !exOf(id)).join(', '));
+  check('art list: old pictures only for exhibits with an old look', art.old.every((id) => exOf(id) && exOf(id).look.old));
+  check('art list: rooms are rooms', art.rooms.every((id) => !!roomOf(id)));
+  check('art list: unknown is a boolean', typeof art.unknown === 'boolean');
+  check('room file names', ['triassic', 'jurassic', 'cretaceous', 'seasky', 'preplab', 'corridor'].map(roomSrc).join() === ['triassic', 'jurassic', 'cretaceous', 'seasky', 'lab', 'corridor'].map((n) => `assets/rooms/room_${n}.webp`).join());
+  check('no image flag left in data/rooms.js', allExhibits.every((e) => !('image' in e)));
+}
+{
+  // listed -> picture, not listed -> silhouette; old look without its picture -> old silhouette
+  const base = (ex) => ({ ex, old: false, flip: false, gone: false, absent: false, dx: 0, dy: 0, labelKey: ex.nameKey, unknownLook: null });
+  const wrong = [];
+  for (const ex of allExhibits) {
+    const fa = figureArt(ex, {});
+    if ((fa.kind === 'art') !== art.now.includes(ex.id)) wrong.push(ex.id);
+    const html = exhibitHtml(base(ex));
+    if (art.now.includes(ex.id) ? !html.includes(`src="assets/exhibits/${ex.id}.webp"`) || html.includes('<svg') : !html.includes('<svg') || html.includes('<img')) wrong.push(`${ex.id} html`);
+  }
+  check('exhibits with a picture use it, the others the silhouette', wrong.length === 0, wrong.join(', '));
+  const trex = exOf('trex');
+  const old = figureArt(trex, { old: true });
+  check('old look with no old picture -> old silhouette', art.old.includes('trex') || (old.kind === 'sil' && old.key === 'trex-upright'));
+  const stub = { now: ['trex'], old: ['trex'], unknown: true, rooms: ['preplab'] };
+  check('old picture used when listed', figureArt(trex, { old: true }, stub).src === 'assets/exhibits/trex_old.webp');
+  check('now picture + old silhouette mix', figureArt(trex, { old: true }, { ...stub, old: [] }).kind === 'sil' && figureArt(trex, {}, { ...stub, old: [] }).kind === 'art');
+  const finaleLook = nightConfig(LAST_NIGHT).finale.look;
+  check('unknown: picture when listed, else the placeholder', figureArt(trex, { unknownLook: finaleLook }, stub).src === 'assets/exhibits/trex_unknown.webp' && figureArt(trex, { unknownLook: finaleLook }, { ...stub, unknown: false }).key === finaleLook);
+  check('room background when listed', roomBackHtml(roomOf('preplab'), stub).includes('assets/rooms/room_lab.webp') && !roomBackHtml(roomOf('jurassic'), stub).includes('url(') && roomBackHtml(roomOf('jurassic'), stub).includes('class="wall"'));
+
+  // pedestal: art has its own, the game draws one only when the exhibit left it
+  const night = quietNight(7);
+  night.force('trex-upright');
+  const view = () => viewState(cre, night.engine.activeIn('cretaceous'), night.engine.absentIn('cretaceous')).items;
+  const html = (id) => exhibitHtml(view().find((i) => i.ex.id === id));
+  const hasPed = (h) => h.includes('class="pedestal"');
+  check('art exhibit: no game pedestal normally', !hasPed(html('iguanodon')) && !hasPed(exhibitHtml(base(exOf('elasmosaurus')))));
+  check('art exhibit showing the old silhouette: game pedestal under it', art.old.includes('trex') || (hasPed(html('trex')) && html('trex').includes('<svg')));
+  run(night, 50, 'triassic');
+  check('art exhibit that left: game pedestal + plaque stay, figure hidden', night.engine.stageOf('trex-upright') === 'absent' && hasPed(html('trex')) && html('trex').includes('class="plaque"') && html('trex').includes('figure gone'));
+  check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('mosasaurus')))) && !hasPed(exhibitHtml(base(exOf('pteranodon')))));
+  const vanish = anomalies.find((a) => a.effect.type === 'vanish' && art.now.includes(a.exhibit));
+  if (vanish) check(`vanish (${vanish.id}) is not "left its pedestal": no game pedestal`, !hasPed(exhibitHtml(viewState(roomOf(vanish.room), [vanish]).items.find((i) => i.ex.id === vanish.exhibit))));
+}
+{
+  // threat art: old picture blacked out when listed, else the silhouette
+  const trex = exOf('trex');
+  const stub = { now: ['trex'], old: ['trex'], unknown: false, rooms: [] };
+  check('shadow uses the old picture, blacked out', shadowArtHtml(trex, stub).includes('assets/exhibits/trex_old.webp') && shadowArtHtml(trex, stub).includes('blackened') && peekArtHtml(trex, stub).includes('trex_old.webp'));
+  check('shadow without an old picture -> silhouette', art.old.includes('trex') || shadowArtHtml(trex).includes('<svg'));
+  // archive card pictures (no camera filter): now, and old when it exists
+  const card = cards.find((c) => c.id === 'trex-upright');
+  check('card pictures: now only', cardArt(card, { ...stub, old: [] }).join() === 'assets/exhibits/trex.webp');
+  check('card pictures: now + old', cardArt(card, stub).join() === 'assets/exhibits/trex.webp,assets/exhibits/trex_old.webp');
+  check('card pictures: none without art', cardArt(card, { now: [], old: [], unknown: false, rooms: [] }).length === 0);
+  check('every card has its picture of now', cards.every((c) => cardArt(c).length >= 1), cards.filter((c) => cardArt(c).length === 0).map((c) => c.id).join(', '));
+}
+
+// ---------- layout: big, in frame, clickable, plaques apart ----------
+section('layout');
+{
+  const inside = (b) => b.x0 >= -0.5 && b.y0 >= -0.5 && b.x1 <= FEED.w + 0.5 && b.y1 <= FEED.h + 0.5;
+  const meets = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const out = [];
+  const plaqueHits = [];
+  const covered = [];
+  const states = (room) => [
+    { name: 'normal', defs: [] },
+    ...anomalies.filter((a) => a.room === room.id && a.exhibit).map((a) => ({ name: a.id, defs: [a] })),
+    ...room.exhibits.map((e) => ({ name: `${e.id} absent`, defs: [], absent: [e.id] })),
+  ];
+  // How much of each item's clickable area is not under something drawn in front of it
+  const clickable = (items) => {
+    const lay = items.map((it, i) => ({ it, i, l: exhibitLayout(it) }));
+    return lay.map((a) => {
+      const { hit } = a.l;
+      const front = lay.filter((b) => b !== a && (b.l.z > a.l.z || (b.l.z === a.l.z && b.i > a.i)));
+      let all = 0;
+      let free = 0;
+      for (let x = hit.x0 + 2.5; x < hit.x1; x += 5) {
+        for (let y = hit.y0 + 2.5; y < hit.y1; y += 5) {
+          all++;
+          const p = { x0: x, x1: x + 0.01, y0: y, y1: y + 0.01 };
+          // plaques are on the top layer: any other plaque covers, models only from in front
+          if (!front.some((b) => meets(p, b.l.hit)) && !lay.some((b) => b !== a && meets(p, b.l.plaque))) free++;
+        }
+      }
+      return { id: a.it.ex.id + (a.it.copy ? ' copy' : ''), share: all ? free / all : 0 };
+    });
+  };
+  for (const room of rooms.filter((r) => !r.corridor)) {
+    for (const st of states(room)) {
+      const items = viewState(room, st.defs, st.absent || []).items;
+      for (const it of items) {
+        const l = exhibitLayout(it);
+        if (!inside(l.hit) || !inside(l.plaque) || l.figure.x0 < -0.5 || l.figure.x1 > FEED.w + 0.5) out.push(`${room.id} ${st.name}: ${it.ex.id}${it.copy ? ' copy' : ''}`);
+      }
+      const min = st.name === 'normal' ? 0.45 : 0.25;
+      for (const c of clickable(items)) if (c.share < min) covered.push(`${room.id} ${st.name}: ${c.id} ${Math.round(c.share * 100)}%`);
+    }
+    const base = viewState(room, []).items.map((it) => ({ it, l: exhibitLayout(it) }));
+    for (let i = 0; i < base.length; i++)
+      for (let j = i + 1; j < base.length; j++) if (meets(base[i].l.plaque, base[j].l.plaque)) plaqueHits.push(`${base[i].it.ex.id} / ${base[j].it.ex.id}`);
+    // big: the exhibits fill the feed from at most 40 % down to the bottom (not just the lower half)
+    const tops = base.map((b) => b.l.hit.y0);
+    const bottoms = base.map((b) => b.l.plaque.y1);
+    const span = (Math.max(...bottoms) - Math.min(...tops)) / FEED.h;
+    check(`${room.id}: exhibits use 60 %+ of the feed height`, Math.min(...tops) <= FEED.h * 0.4 && span >= 0.58, `top ${Math.round(Math.min(...tops))}px, span ${Math.round(span * 100)}%`);
+    // depth: further back = higher up and darker
+    const floor = room.exhibits.filter((e) => !e.hang);
+    const back = floor.filter((e) => e.y < 90);
+    const front = floor.filter((e) => e.y >= 90);
+    if (floor.length >= 2) {
+      check(`${room.id}: a back row and a front row`, back.length >= 1 && front.length >= 1);
+      check(`${room.id}: the back row is darker`, back.every((b) => front.every((f) => depthShade(b) < depthShade(f))));
+    }
+  }
+  check('nothing leaves the feed (also shifted / doubled / flipped / absent)', out.length === 0, out.slice(0, 6).join(' | '));
+  check('every exhibit keeps enough clickable area', covered.length === 0, covered.slice(0, 6).join(' | '));
+  check('plaques do not overlap', plaqueHits.length === 0, plaqueHits.join(' | '));
+  // plaques are never hidden behind a model in front: one top layer for all of them
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  const rule = (sel) => ((css.match(new RegExp(`(^|\\n)${sel.replace(/\./g, '\\.')} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  check('plaques on a top layer above every model', /z-index:\s*400/.test(rule('.plaque')) && /position:\s*relative/.test(rule('.plaque')));
+  check('exhibits make no stacking context of their own', !/transform|z-index/.test(rule('.exhibit')) && /z-index:\s*var\(--z/.test(rule('.figure')));
+  check('exhibit html: centred by margin, depth in --z', /margin-left:-\d+(\.\d+)?%/.test(exhibitHtml(viewState(cre, []).items[0])) && /--z:\d+/.test(exhibitHtml(viewState(cre, []).items[0])));
+  const big = ['trex', 'apatosaurus', 'diplodocus', 'brachiosaurus'].map((id) => exOf(id).w);
+  const small = ['eoraptor', 'coelophysis', 'velociraptor', 'oviraptor'].map((id) => exOf(id).w);
+  check('sauropods and T. rex are bigger than the small ones', Math.min(...big) > Math.max(...small), `${big} vs ${small}`);
+  const hung = allExhibits.filter((e) => e.hang).map((e) => exhibitLayout({ ex: e, dx: 0, dy: 0, labelKey: e.nameKey }));
+  check('hung models are in the upper part of the feed', hung.every((l) => l.hit.y0 < FEED.h * 0.5));
+  for (const ex of allExhibits.filter((e) => art.now.includes(e.id)))
+    check(`${ex.id}: foot / head set for its picture`, typeof ex.foot === 'number' && typeof ex.head === 'number' && ex.foot + ex.head < 0.9);
+}
+
+// ---------- small fixes: unknown sound, icon ----------
+section('unknown sound / icon');
+{
+  // main.js starts the unknown tone from the 'unknown' event, and ends it on the choice / at dawn
+  const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  const block = main.match(/if \(ev\.type === 'unknown'\) \{([\s\S]*?)\n {6}\}/);
+  check('main.js: unknown event -> sound.onUnknown()', !!block && /sound\.onUnknown\(\)/.test(block[1]));
+  check('main.js: dawn after the unknown shape -> resetScene', /ev\.type === 'cleared' && night\.unknown\) audio\.resetScene\(\)/.test(main));
+  check('main.js: choice -> resetScene before the dawn sound', /choose\(c\)\) \{\s*audio\.resetScene\(\);[^\n]*\n\s*sound\.onEvent\(\{ type: 'cleared' \}\)/.test(main));
+  // the same routing on a real night 5: the tone starts once, at 5:30
+  const { rec, d } = directed();
+  const n5 = nightConfig(5);
+  const night = makeNight(4, n5);
+  let at = null;
+  while (night.state === 'playing' && night.t < (n5.finale.hour / 6) * NIGHT_SECONDS + 5) {
+    const evs = night.update(0.25, 'jurassic');
+    for (const ev of evs) if (ev.type === 'unknown') {
+      d.onUnknown();
+      at = night.t;
+    }
+    d.onEvents(evs.filter((ev) => ev.type !== 'unknown'));
+    d.update(0.25, night, 'jurassic');
+    for (const a of night.active.filter((a) => a.room !== 'jurassic')) night.report(a.room, a.exhibit);
+    if (night.threat) night.report('corridor', SHADOW);
+  }
+  const plays = rec.calls.filter((c) => c.name === 'playUnknown').length;
+  check('night 5: playUnknown once, at the unknown shape', plays === 1 && at !== null && Math.abs(at - (n5.finale.hour / 6) * NIGHT_SECONDS) < 0.3, `${plays} @ ${at}`);
+  const off = directed({ on: false });
+  off.d.onUnknown();
+  check('sound off: no unknown tone', off.rec.calls.length === 0);
+  // resetScene (choice / dawn) runs without an AudioContext
+  audio.resetScene();
+  check('resetScene runs without an AudioContext', audio.audioErrors().length === 0, audio.audioErrors().join(' | '));
+}
+{
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  const m = html.match(/<link[^>]*rel="icon"[^>]*href="([^"]+)"/);
+  check('index.html has an icon', !!m);
+  const href = m ? m[1] : '';
+  check('icon is not an external URL', !!href && !/^(https?:)?\/\//i.test(href) && !href.startsWith('/'), href);
+  check('icon file exists', href.startsWith('data:') || files.map(rel).includes(href), href);
 }
 
 // ---------- view state / params ----------

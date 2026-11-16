@@ -1,7 +1,8 @@
 // Monitor screen: the camera feed (room + exhibits + CCTV look) and the side panel.
 
-import { t } from './i18n.js';
-import { silhouetteSvg } from './silhouettes.js';
+import { t, dict } from './i18n.js';
+import { silhouetteSvg, VIEW_W, VIEW_H } from './silhouettes.js';
+import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc } from '../data/art-manifest.js';
 import { SHADOW } from './anomaly-engine.js';
 import { shadowArtHtml } from './threat-art.js';
 
@@ -47,30 +48,128 @@ export function shadowState(threat, findExhibit) {
   return { ex, near: threat.stage === 'door' };
 }
 
-function artHtml(ex, old, unknownLook) {
-  if (unknownLook) return silhouetteSvg(unknownLook); // placeholder until the real art exists
-  if (ex.image) {
-    const src = `assets/exhibits/${ex.id}${old ? '_old' : ''}.webp`;
-    return `<img class="art" src="${esc(src)}" alt="" draggable="false">`;
-  }
-  return silhouetteSvg(old && ex.look.old ? ex.look.old : ex.look.now);
+// ---------- what is drawn for an exhibit: real art (data/art-manifest.js) or a silhouette ----------
+// Returns { kind: 'art', src } or { kind: 'sil', key }
+//   now look : <id>.webp if listed, else the silhouette
+//   old look : <id>_old.webp if listed, else the old silhouette (even when the now look is art)
+//   unknown  : <id>_unknown.webp if listed, else the placeholder silhouette
+export function figureArt(ex, { old = false, unknownLook = null } = {}, m = art) {
+  if (unknownLook) return m.unknown ? { kind: 'art', src: exhibitSrc(ex.id, 'unknown') } : { kind: 'sil', key: unknownLook };
+  if (old && ex.look.old) return hasOld(ex.id, m) ? { kind: 'art', src: exhibitSrc(ex.id, 'old') } : { kind: 'sil', key: ex.look.old };
+  return hasNow(ex.id, m) ? { kind: 'art', src: exhibitSrc(ex.id) } : { kind: 'sil', key: ex.look.now };
 }
 
-function exhibitHtml(it) {
+// The game draws a pedestal only where the picture has none: silhouettes (not hung), and art
+// exhibits that left their pedestal (then pedestal + plaque stay, like an empty stand).
+export function showsPedestal(it, m = art) {
+  if (it.ex.hang || it.ex.kind === 'plaque') return false;
+  return figureArt(it.ex, it, m).kind !== 'art' || !!it.absent;
+}
+
+function figureInner(fa) {
+  if (fa.kind !== 'art') return silhouetteSvg(fa.key);
+  const src = esc(fa.src);
+  // two copies: the dim one, and a brighter one masked to the spotlight
+  return `<img class="art" src="${src}" alt="" draggable="false"><img class="art lit" src="${src}" alt="" draggable="false"><div class="hit"></div>`;
+}
+
+// ---------- layout (feed pixels). The CSS draws the same boxes; the tests check them. ----------
+export const FEED = { w: 1000, h: 720 };
+export const PLAQUE_H = 29; // margin 6 + padding / border / one line of 13 px text
+export const PEDESTAL_H = 16;
+const SIL_RATIO = VIEW_H / VIEW_W;
+const DEFAULT_FOOT = 0.06;
+const DEFAULT_HEAD = 0.06;
+const HIT_INSET = 0.04; // the art's clickable area leaves this much of the width on each side
+// Depth: further back (smaller y) is darker. Tune here.
+export const DEPTH = { farY: 78, nearY: 97, farShade: 0.72 };
+
+export function depthShade(ex) {
+  if (typeof ex.shade === 'number') return ex.shade;
+  const k = Math.max(0, Math.min(1, (ex.y - DEPTH.farY) / (DEPTH.nearY - DEPTH.farY)));
+  return Math.round((DEPTH.farShade + (1 - DEPTH.farShade) * k) * 100) / 100;
+}
+
+// Rough plaque width: the longer of the English / Japanese text
+export function plaqueWidth(labelKey) {
+  const en = (dict.en[labelKey] || labelKey).length * 7.4;
+  const ja = [...(dict.ja[labelKey] || '')].reduce((s, c) => s + (c.charCodeAt(0) > 0xff ? 13 : 7.4), 0);
+  return Math.ceil(Math.max(en, ja) + 18);
+}
+
+// Boxes of one view item: { figure, hit, plaque, z }, each { x0, y0, x1, y1 } in feed pixels
+export function exhibitLayout(it, m = art) {
   const { ex } = it;
-  const style = `left:${ex.x + it.dx}%;bottom:${100 - ex.y - it.dy}%;width:${ex.w}%`;
+  const W = (ex.w / 100) * FEED.w;
+  const cx = ((ex.x + it.dx) / 100) * FEED.w;
+  const bottom = ((ex.y + it.dy) / 100) * FEED.h;
+  const pw = plaqueWidth(it.labelKey);
+  const plaque = { x0: cx - pw / 2, x1: cx + pw / 2, y0: bottom - PLAQUE_H + 6, y1: bottom };
+  const z = exhibitZ(it);
+  if (ex.kind === 'plaque') return { figure: null, hit: plaque, plaque, z };
+  const fa = figureArt(ex, it, m);
+  const ped = showsPedestal(it, m) && fa.kind !== 'art' ? PEDESTAL_H : 0; // on art it overlaps the picture
+  if (fa.kind === 'art') {
+    const foot = ex.foot ?? DEFAULT_FOOT;
+    const head = ex.head ?? DEFAULT_HEAD;
+    const y0 = bottom - PLAQUE_H - W * (1 - foot);
+    const figure = { x0: cx - W / 2, x1: cx + W / 2, y0, y1: y0 + W };
+    const hit = { x0: figure.x0 + W * HIT_INSET, x1: figure.x1 - W * HIT_INSET, y0: y0 + W * head, y1: y0 + W * (1 - foot) };
+    return { figure, hit, plaque, z, art: true };
+  }
+  const h = W * SIL_RATIO;
+  const y0 = bottom - PLAQUE_H - ped - h;
+  const figure = { x0: cx - W / 2, x1: cx + W / 2, y0, y1: y0 + h };
+  // the whole exhibit box takes clicks
+  return { figure, hit: { x0: figure.x0, x1: figure.x1, y0, y1: bottom - PLAQUE_H }, plaque, z, art: false };
+}
+
+// Nearer exhibits (larger y) are drawn in front; a copy sits just in front of its original
+export function exhibitZ(it) {
+  return Math.round(it.ex.y + it.dy) * 2 + (it.copy ? 1 : 0);
+}
+
+export function exhibitHtml(it, m = art) {
+  const { ex } = it;
+  // no z-index / transform on the exhibit itself: its figure is stacked by depth (--z) while every
+  // plaque stays on one top layer, never hidden behind a model in front
+  const style = `left:${ex.x + it.dx}%;margin-left:${-ex.w / 2}%;bottom:${100 - ex.y - it.dy}%;width:${ex.w}%;--z:${exhibitZ(it)}`;
   if (ex.kind === 'plaque') {
     // a plaque on the wall, nothing on it
     return `<div class="exhibit wall-plaque" data-ex="${esc(ex.id)}" style="${style}"><div class="plaque">${esc(t(it.labelKey))}</div></div>`;
   }
-  const cls = ['exhibit', ex.hang ? 'hang' : '', ex.kind === 'skeleton' ? 'bone' : '', it.copy ? 'copy' : '', it.unknownLook ? 'unknown' : ''].join(' ');
+  const fa = figureArt(ex, it, m);
+  const isArt = fa.kind === 'art';
+  const vars = isArt ? `;--foot:${ex.foot ?? DEFAULT_FOOT};--head:${ex.head ?? DEFAULT_HEAD}` : '';
+  const cls = [
+    'exhibit',
+    isArt ? 'art-ex' : '',
+    ex.hang ? 'hang' : '',
+    ex.kind === 'skeleton' ? 'bone' : '',
+    it.copy ? 'copy' : '',
+    it.unknownLook ? 'unknown' : '',
+    it.absent ? 'absent' : '',
+  ]
+    .filter(Boolean)
+    .join(' ');
   return (
-    `<div class="${cls}" data-ex="${esc(ex.id)}" style="${style}">` +
+    `<div class="${cls}" data-ex="${esc(ex.id)}" style="${style};--shade:${depthShade(ex)}${vars}">` +
     `<div class="spot"></div>` +
-    `<div class="figure${it.flip ? ' flip' : ''}${it.gone ? ' gone' : ''}">${artHtml(ex, it.old, it.unknownLook)}</div>` +
-    (ex.hang ? '' : `<div class="pedestal"></div>`) +
+    `<div class="figure${it.flip ? ' flip' : ''}${it.gone ? ' gone' : ''}">${figureInner(fa)}</div>` +
+    (showsPedestal(it, m) ? `<div class="pedestal"></div>` : '') +
     `<div class="plaque">${esc(t(it.labelKey))}</div>` +
     `</div>`
+  );
+}
+
+// The room behind the exhibits: its background picture if listed, else the theme colours
+export function roomBackHtml(room, m = art) {
+  if (hasRoom(room.id, m)) return `<div class="room-bg" style="background-image:url('${esc(roomSrc(room.id))}')"></div>`;
+  const th = room.theme;
+  return (
+    `<div class="wall" style="background:linear-gradient(${th.wall}, ${th.floor})"></div>` +
+    `<div class="floor" style="background:linear-gradient(${th.floor}, #050707)"></div>` +
+    `<div class="trim" style="background:${th.accent}"></div>`
   );
 }
 
@@ -261,7 +360,7 @@ export class Monitor {
     this.popupContent(this.popupFor);
     this.popup.classList.remove('hidden');
     const feedRect = this.feed.getBoundingClientRect();
-    const r = exEl.getBoundingClientRect();
+    const r = (exEl.querySelector('.hit') || exEl).getBoundingClientRect(); // art: above the model, not its empty margin
     const sx = this.feed.offsetWidth / feedRect.width; // undo stage scaling
     const x = (r.left + r.width / 2 - feedRect.left) * sx;
     const y = (r.top - feedRect.top) * sx;
@@ -305,13 +404,9 @@ export class Monitor {
     this.unknownHere = unknown ? unknown.exhibit : null;
     const extra = night.fixturesIn ? night.fixturesIn(room.id) : [];
     const { dark, items, missing } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id), extra, unknown);
-    const th = room.theme;
-    let html =
-      `<div class="wall" style="background:linear-gradient(${th.wall}, ${th.floor})"></div>` +
-      `<div class="floor" style="background:linear-gradient(${th.floor}, #050707)"></div>` +
-      `<div class="trim" style="background:${th.accent}"></div>`;
+    let html = roomBackHtml(room);
     if (room.corridor) {
-      html += corridorHtml();
+      if (!hasRoom(room.id)) html += corridorHtml();
       const sh = shadowState(night.threat, (r, e) => this.findExhibit(r, e));
       if (sh) html += shadowHtml(sh);
     }

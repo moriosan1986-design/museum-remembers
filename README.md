@@ -4,7 +4,11 @@ A night-shift horror game: watch the security cameras of a dinosaur museum and r
 
 Made for **GitHub Game Off 2026** (theme: **SHIFT**).
 
-> Work in progress — placeholder art (silhouettes). Night 1 is playable from start to finish.
+> Work in progress — 13 exhibits have their restoration-model art; the rest are still placeholder silhouettes.
+
+- Five nights, each harder than the one before, with a page of the security log at the start of each night.
+- Theory archive: fixing an old-theory exhibit opens its card (what was believed, when, and why it changed).
+- Two endings: night 5 ends with a choice about a shape no restoration ever had.
 
 ## How to play
 
@@ -76,10 +80,10 @@ Runs `scripts/check.js` with plain Node (syntax, i18n keys, data integrity, a he
 - `src/i18n.js`, `src/storage.js`, `src/params.js`, `src/rng.js`
 - `data/rooms.js`, `data/anomalies.js`, `data/nights.js` — content and tuning
 
-Real art can replace a silhouette by setting `image: true` on an exhibit in `data/rooms.js` and adding `assets/exhibits/<id>.webp` (and `<id>_old.webp` for its old look).
+Art: put the file in `assets/` and add its name to `data/art-manifest.js` (`now`: `assets/exhibits/<id>.webp`, `old`: `<id>_old.webp`, `unknown`: `trex_unknown.webp`, `rooms`: `assets/rooms/room_<room>.webp`). Anything not listed falls back to the placeholder silhouette / colours. `npm test` fails if the list and the files do not match. Exhibit positions and sizes are in `data/rooms.js`; the camera colours of the art are CSS variables at the top of `.feed` in `style.css`.
 
 ## Use of AI
 
 - Code: written with AI assistance.
-- Art:
+- Art: exhibit pictures (restoration models) generated with Gemini.
 - Sound: no audio files. Every sound (air conditioning, creaks, footsteps, clock, alarms) is synthesised in code with the Web Audio API (`src/audio.js`), written with AI assistance.
