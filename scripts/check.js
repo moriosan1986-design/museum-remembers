@@ -15,7 +15,7 @@ import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
-import { viewState, formatClock, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED } from '../src/camera.js';
+import { viewState, formatClock, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml } from '../src/camera.js';
 import { art, manifestFiles, roomSrc } from '../data/art-manifest.js';
 import { cardArt } from '../src/screens.js';
 import { createRng } from '../src/rng.js';
@@ -1267,6 +1267,99 @@ section('unknown sound / icon');
   const href = m ? m[1] : '';
   check('icon is not an external URL', !!href && !/^(https?:)?\/\//i.test(href) && !href.startsWith('/'), href);
   check('icon file exists', href.startsWith('data:') || files.map(rel).includes(href), href);
+}
+
+// ---------- scene render: the same path as the camera (items -> sceneHtml) ----------
+section('scene render');
+{
+  // every room, as Monitor.renderScene draws it: no exception, one element per item
+  let sawImg = false;
+  let sawSvg = false;
+  for (const room of rooms) {
+    const dup = anomalies.find((a) => a.room === room.id && a.effect.type === 'duplicate');
+    for (const [name, defs] of [['normal', []], ...(dup ? [[dup.id, [dup]]] : [])]) {
+      const { items } = viewState(room, defs);
+      let html = '';
+      let err = '';
+      try {
+        html = sceneHtml(items);
+      } catch (e) {
+        err = String(e && e.message);
+      }
+      check(`scene ${room.id} (${name}): renders without an exception`, !err, err);
+      const n = (html.match(/class="exhibit[ "]/g) || []).length;
+      check(`scene ${room.id} (${name}): one element per exhibit`, n === items.length, `${n} / ${items.length}`);
+      if (html.includes('<img')) sawImg = true;
+      if (html.includes('<svg')) sawSvg = true;
+    }
+  }
+  check('scenes include picture exhibits (img)', sawImg);
+  check('scenes include silhouette exhibits (svg)', sawSvg);
+  const safeScene = (items) => {
+    try {
+      return sceneHtml(items);
+    } catch {
+      return '';
+    }
+  };
+  const drawn = rooms.flatMap((r) => [...safeScene(viewState(r, []).items).matchAll(/src="assets\/exhibits\/([\w-]+)\.webp"/g)].map((m) => m[1]));
+  check('scenes: all pictures of now are drawn', art.now.every((id) => drawn.includes(id)), art.now.filter((id) => !drawn.includes(id)).join(', '));
+}
+{
+  // a function name passed straight to map / forEach / ... gets (item, index, array).
+  // If that function takes a 2nd parameter (often optional, with a default), the index lands there.
+  const MAX_PARAMS = { reduce: 2, reduceRight: 2, sort: 2, toSorted: 2 }; // these callbacks take 2 on purpose
+  const ALLOW = {
+    Boolean: 'built-in, one argument',
+    Number: 'built-in, one argument',
+    String: 'built-in, one argument',
+    clearTimeout: 'built-in, ignores extra arguments',
+  };
+  const srcFiles = jsFiles.filter((f) => /^(src|data)\//.test(rel(f)));
+  const texts = srcFiles.map((f) => [rel(f), readFileSync(f, 'utf8')]);
+  // parameter count of a named function defined anywhere in src/ or data/ (null if not found)
+  const paramCount = (name) => {
+    const re = new RegExp(`(?:function\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*=\\s*(?:async\\s*)?(\\(|[A-Za-z_$][\\w$]*\\s*=>))`);
+    for (const [, text] of texts) {
+      const m = re.exec(text);
+      if (!m) continue;
+      if (m[1] && m[1] !== '(') return 1; // x => ...
+      let i = m.index + m[0].length;
+      let depth = 0;
+      let count = 0;
+      let any = false;
+      for (; i < text.length; i++) {
+        const c = text[i];
+        if ('([{'.includes(c)) depth++;
+        else if (')]}'.includes(c)) {
+          if (depth === 0) break;
+          depth--;
+        } else if (c === ',' && depth === 0) count++;
+        else if (!/\s/.test(c) && depth === 0) any = true;
+        if (depth > 0) any = true;
+      }
+      return any ? count + 1 : 0;
+    }
+    return null;
+  };
+  const bad = [];
+  const unknown = [];
+  const callRe = /\.(map|flatMap|forEach|filter|find|findIndex|findLast|findLastIndex|some|every|reduce|reduceRight|sort|toSorted)\(\s*([A-Za-z_$][\w$.]*)\s*[,)]/g;
+  for (const [file, text] of texts) {
+    for (const m of text.matchAll(callRe)) {
+      const [, method, name] = m;
+      if (ALLOW[name]) continue;
+      const n = name.includes('.') ? null : paramCount(name);
+      if (n === null) unknown.push(`${file}: .${method}(${name})`);
+      else if (n > (MAX_PARAMS[method] || 1)) bad.push(`${file}: .${method}(${name}) takes ${n}`);
+    }
+  }
+  check('no function with 2+ parameters passed bare to map / forEach / ...', bad.length === 0, bad.join(' | '));
+  check('bare callbacks are known functions (or allow-listed)', unknown.length === 0, unknown.join(' | '));
+  // the checker itself catches the original mistake
+  const probe = 'html += items.map(exhibitHtml).join(\'\');';
+  const pm = [...probe.matchAll(callRe)][0];
+  check('bare-callback check catches items.map(exhibitHtml)', !!pm && pm[2] === 'exhibitHtml' && paramCount('exhibitHtml') === 2);
 }
 
 // ---------- view state / params ----------
