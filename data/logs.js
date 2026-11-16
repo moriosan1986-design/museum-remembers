@@ -79,6 +79,30 @@ export const logs = [
   { night: 5, blank: true, en: '', ja: '' },
 ];
 
+// R's last entry: what the blank night 5 page held. Shown after night 5 only when all ten archive cards
+// are open (true ending), then kept in the archive. Paragraphs are separated by an empty line.
+// The wording is fixed by the design memo: do not edit.
+export const lastLog = {
+  en: [
+    'Last entry.',
+    'I stopped reporting all of them a while ago. Every night I let one stay. The one that looked most tired of standing the right way.',
+    "They don't want the office. They want the floor. To stand where they stood when people looked up at them and believed.",
+    'We built them wrong. Then we were ashamed, and we put them in the basement. But they were the best we knew. That is not the same as a lie.',
+    "I wrote the plaque myself. Night guard. Twentieth-century reconstruction. Put me in the prep lab. It's quiet there.",
+    'Whoever reads this: you will be out of date too. Stand up straight while you can.',
+    '——R',
+  ].join('\n\n'),
+  ja: [
+    '最後の記録。',
+    '全部を報告するのは、だいぶ前にやめた。毎晩ひとつだけ、そのままにしておく。正しい姿で立っているのに、いちばん疲れて見えるやつを。',
+    'あれらが来たいのは警備室じゃない。展示室だ。見上げられて、信じられていた、あの場所に立ちたいだけだ。',
+    'おれたちはあれらをまちがって作った。それから恥ずかしくなって、地下にしまった。でも、あれはあのときの精いっぱいだった。うそとはちがう。',
+    '札は自分で書いた。夜間警備員、20世紀の復元。置き場所は標本準備室にしてくれ。あそこは静かだ。',
+    'これを読んでいるだれかへ。あんたもいつか古くなる。立っていられるうちは、まっすぐ立っていろ。',
+    '——R',
+  ].join('\n\n'),
+};
+
 export function logFor(n) {
   return logs.find((l) => l.night === n) || null;
 }

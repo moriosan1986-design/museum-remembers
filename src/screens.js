@@ -109,8 +109,25 @@ function cardPager(el, list) {
   draw();
 }
 
+// The two endings in order: ENDING 1 / 2, ENDING 2 / 2
+export const ENDINGS = ['restore', 'keep'];
+
+// Title: "Endings: ◆ <name> ◇ ???" (both once one is seen; the unseen one as ???), then TRUE ENDING once seen.
+// Nothing before the first ending.
+export function endingMarksHtml(endings = [], trueEnding = false) {
+  const seen = Array.isArray(endings) ? endings : [];
+  if (!ENDINGS.some((k) => seen.includes(k)) && !trueEnding) return '';
+  const items = ENDINGS.map((k) =>
+    seen.includes(k)
+      ? `<span class="mark mark-${k}">◆ ${esc(t(`ending.mark.${k}`))}</span>`
+      : `<span class="mark mark-unseen">◇ ${esc(t('ending.unseen'))}</span>`,
+  );
+  if (trueEnding) items.push(`<span class="mark mark-true">★ ${esc(t('ending.true'))}</span>`);
+  return `<span class="progress endings">${esc(t('title.endings'))}: ${items.join(' ')}</span>`;
+}
+
 // opts: { lang, sound, volume, reduceScare, clearedNight, startNight, nights, onPickNight, cards, cardTotal,
-//         endings, onArchive, onStart, onLang, onSound, onVolume, onReduceScare }
+//         endings, trueEnding, onArchive, onStart, onLang, onSound, onVolume, onReduceScare }
 export function renderTitle(el, opts) {
   const soundBtns = ['on', 'off']
     .map((s) => `<button class="btn ${opts.sound === s ? 'selected' : 'ghost'}" data-sound="${s}">${esc(t(`sound.${s}`))}</button>`)
@@ -128,13 +145,7 @@ export function renderTitle(el, opts) {
           .join('') +
         `</div>`
       : '';
-  const endings = opts.endings || [];
-  const marks = endings.length
-    ? `<span class="progress endings">${esc(t('title.endings'))}: ${['restore', 'keep']
-        .filter((k) => endings.includes(k))
-        .map((k) => `<span class="mark mark-${k}">◆ ${esc(t(`ending.mark.${k}`))}</span>`)
-        .join(' ')}</span>`
-    : '';
+  const marks = endingMarksHtml(opts.endings, opts.trueEnding);
 
   el.innerHTML =
     `<div class="title-wrap">` +
@@ -152,8 +163,8 @@ export function renderTitle(el, opts) {
     `<div class="title-row"><button class="btn small ghost howto-btn">${esc(t('title.howto'))}</button>` +
     `<button class="btn small ghost archive-btn">${esc(t('title.archive', { n: (opts.cards || []).length, total: opts.cardTotal || 0 }))}</button>` +
     (opts.clearedNight > 0 ? `<span class="progress">${esc(t('title.progress', { n: opts.clearedNight }))}</span>` : '') +
-    marks +
     `</div>` +
+    (marks ? `<div class="title-row endings-row">${marks}</div>` : '') +
     `<p class="title-notice">${esc(t('title.scareNotice'))}</p>` +
     `<div class="howto hidden">${howtoHtml()}<button class="btn small howto-close">${esc(t('title.close'))}</button></div>` +
     `<div class="title-foot">GitHub Game Off 2026</div>` +
@@ -235,8 +246,36 @@ export function renderResult(el, result, handlers) {
   el.querySelector('.title-btn').addEventListener('click', handlers.onTitle);
 }
 
-// Archive: the ten cards. opened: card ids opened. List on the left, the chosen card on the right.
-export function renderArchive(el, { cards, opened, onClose }) {
+// R's last entry on paper (true ending, and the archive). log: { en, ja } (data/logs.js lastLog)
+export function lastLogHtml(log) {
+  return (
+    `<div class="log-page last-log">` +
+    `<div class="log-head">${esc(t('lastlog.head'))}</div>` +
+    `<div class="log-text">${esc(log[getLang()] || log.en)}</div>` +
+    `</div>`
+  );
+}
+
+// The archive list: the ten cards, then "R's last entry" once the true ending has been seen (lastLog given)
+export function archiveListHtml(cards, opened, lastLog = null) {
+  const isOpen = (c) => opened.includes(c.id);
+  return (
+    cards
+      .map(
+        (c, i) =>
+          `<button class="archive-item${isOpen(c) ? '' : ' locked'}" data-card="${i}">` +
+          `<span class="cam-no">${String(i + 1).padStart(2, '0')}</span><span>${esc(isOpen(c) ? t(c.exhibitKey) : '? ? ?')}</span></button>`,
+      )
+      .join('') +
+    (lastLog
+      ? `<button class="archive-item last-log-item" data-card="${cards.length}"><span class="cam-no">R</span><span>${esc(t('lastlog.title'))}</span></button>`
+      : '')
+  );
+}
+
+// Archive: the ten cards (and R's last entry after the true ending). opened: card ids opened.
+// List on the left, the chosen card on the right.
+export function renderArchive(el, { cards, opened, lastLog = null, onClose }) {
   const isOpen = (c) => opened.includes(c.id);
   let sel = cards.findIndex(isOpen);
   if (sel < 0) sel = 0;
@@ -245,20 +284,16 @@ export function renderArchive(el, { cards, opened, onClose }) {
     `<div class="archive-head"><h2>${esc(t('archive.title'))}</h2>` +
     `<span class="archive-count">${esc(t('archive.count', { n: cards.filter(isOpen).length, total: cards.length }))}</span>` +
     `<button class="btn small ghost archive-close">${esc(t('title.close'))}</button></div>` +
-    `<div class="archive-body"><div class="archive-list">${cards
-      .map(
-        (c, i) =>
-          `<button class="archive-item${isOpen(c) ? '' : ' locked'}" data-card="${i}">` +
-          `<span class="cam-no">${String(i + 1).padStart(2, '0')}</span><span>${esc(isOpen(c) ? t(c.exhibitKey) : '? ? ?')}</span></button>`,
-      )
-      .join('')}</div><div class="archive-detail"></div></div>` +
+    `<div class="archive-body"><div class="archive-list">${archiveListHtml(cards, opened, lastLog)}</div><div class="archive-detail"></div></div>` +
     `</div>`;
   const detail = el.querySelector('.archive-detail');
   const draw = () => {
     const c = cards[sel];
-    detail.innerHTML = isOpen(c)
-      ? cardHtml(c)
-      : `<div class="card locked"><div class="card-name">${esc(t('archive.locked'))}</div><div class="card-text">${esc(t('archive.lockedBody'))}</div></div>`;
+    if (!c) detail.innerHTML = lastLogHtml(lastLog);
+    else
+      detail.innerHTML = isOpen(c)
+        ? cardHtml(c)
+        : `<div class="card locked"><div class="card-name">${esc(t('archive.locked'))}</div><div class="card-text">${esc(t('archive.lockedBody'))}</div></div>`;
     el.querySelectorAll('.archive-item').forEach((b, i) => b.classList.toggle('active', i === sel));
   };
   el.querySelectorAll('[data-card]').forEach((b) =>
@@ -271,24 +306,80 @@ export function renderArchive(el, { cards, opened, onClose }) {
   draw();
 }
 
-// Timings of the ending (real milliseconds): each line stays this long unless clicked on
-export const ENDING_TIMING = { first: 5000, common: 5000, credits: 7000, fade: 900 };
+// Timings of the ending (real milliseconds): each part stays this long unless clicked on.
+// 0: the part waits for a click (the duty record and R's last entry are read, not timed).
+export const ENDING_TIMING = { first: 5000, common: 5000, name: 5000, duty: 0, onemore: 4500, lastLog: 0, trueName: 6000, credits: 7000, fade: 900 };
 
-// Ending after night 5: 6:00, the line for the choice, the shared line, the credits, then onDone.
-// Click / Enter / Space moves to the next part. Returns { next, cancel }.
-export function renderEnding(el, choice, onDone) {
-  const T = ENDING_TIMING;
-  const parts = [
-    { cls: 'end-line', html: `<div class="end-clock">06:00</div><p>${esc(t(choice === 'restore' ? 'ending.restore' : 'ending.keep'))}</p>`, ms: T.first },
-    { cls: 'end-line', html: `<p>${esc(t('ending.common'))}</p>`, ms: T.common },
-    {
-      cls: 'end-credits',
-      html:
-        `<div class="credit-small">${esc(t('credits.by'))}</div><div class="credit-big">${esc(t('credits.studio'))}</div>` +
-        `<div class="credit-mid">${esc(t('credits.event'))}</div><div class="credit-small">${esc(t('credits.ai'))}</div>`,
-      ms: T.credits,
-    },
+// "ENDING 1 / 2" (restore) or "ENDING 2 / 2" (keep, also when dawn came without a choice)
+export function endingNo(choice) {
+  const i = ENDINGS.indexOf(choice);
+  return t('ending.no', { n: (i < 0 ? ENDINGS.length - 1 : i) + 1, total: ENDINGS.length });
+}
+
+// The duty record after night 5: the totals of the five nights on a guard's sheet, numbers only.
+// totals: storage.dutyTotals() (null -> "—"), archive: { n, total } theory cards open.
+// Under it, while the archive is not complete, the hint about the drawer.
+export function dutyHtml(totals, archive) {
+  const num = (v, key) => (v === null || v === undefined ? '—' : key ? t(key, { n: v }) : String(v));
+  const rows = [
+    ['duty.found', num(totals.found)],
+    ['duty.missed', num(totals.missed)],
+    ['duty.false', num(totals.falseReports)],
+    ['duty.retries', num(totals.retries)],
+    ['duty.archiveTime', num(totals.archiveSeconds, 'duty.seconds')],
+    ['duty.archive', `${archive.n} / ${archive.total}`],
   ];
+  return (
+    `<div class="duty-sheet">` +
+    `<div class="log-head">${esc(t('duty.title'))}</div>` +
+    `<dl class="duty-rows">${rows.map(([k, v]) => `<div class="duty-row"><dt>${esc(t(k))}</dt><dd>${esc(v)}</dd></div>`).join('')}</dl>` +
+    `</div>` +
+    (archive.n < archive.total ? `<p class="duty-drawer">${esc(t('ending.drawer', { n: archive.n, total: archive.total }))}</p>` : '')
+  );
+}
+
+// The parts of the ending, in order: 6:00 + the line for the choice -> the shared line -> the ending's name
+// -> the duty record -> (archive complete: "one more page" -> R's last entry -> TRUE ENDING) -> credits.
+// opts: { totals, archive: { n, total }, lastLog: { en, ja } | null }. lastLog is only used with the archive complete.
+// Each part: { id, cls, html, ms }.
+export function endingParts(choice, { totals, archive, lastLog = null } = {}) {
+  const T = ENDING_TIMING;
+  const arch = archive || { n: 0, total: 0 };
+  const parts = [
+    { id: 'line', cls: 'end-line', html: `<div class="end-clock">06:00</div><p>${esc(t(choice === 'restore' ? 'ending.restore' : 'ending.keep'))}</p>`, ms: T.first },
+    { id: 'common', cls: 'end-line', html: `<p>${esc(t('ending.common'))}</p>`, ms: T.common },
+    {
+      id: 'name',
+      cls: 'end-title',
+      html: `<div class="end-label">${esc(endingNo(choice))}</div><div class="end-name">${esc(t(`ending.mark.${choice === 'restore' ? 'restore' : 'keep'}`))}</div>`,
+      ms: T.name,
+    },
+    { id: 'duty', cls: 'end-duty', html: dutyHtml(totals || {}, arch), ms: T.duty },
+  ];
+  if (lastLog && arch.total > 0 && arch.n >= arch.total) {
+    parts.push(
+      { id: 'onemore', cls: 'end-line', html: `<p>${esc(t('ending.onemore'))}</p>`, ms: T.onemore },
+      { id: 'lastLog', cls: 'end-log', html: lastLogHtml(lastLog), ms: T.lastLog },
+      { id: 'true', cls: 'end-title', html: `<div class="end-label">${esc(t('ending.true'))}</div><div class="end-name">${esc(t('ending.true.name'))}</div>`, ms: T.trueName },
+    );
+  }
+  parts.push({
+    id: 'credits',
+    cls: 'end-credits',
+    html:
+      `<div class="credit-small">${esc(t('credits.by'))}</div><div class="credit-big">${esc(t('credits.studio'))}</div>` +
+      `<div class="credit-mid">${esc(t('credits.event'))}</div><div class="credit-small">${esc(t('credits.ai'))}</div>`,
+    ms: T.credits,
+  });
+  return parts;
+}
+
+// Ending after night 5 (see endingParts), then onDone.
+// opts: as endingParts, plus onTrueEnding: called once when R's last entry is shown (to remember it).
+// Click / Enter / Space moves to the next part. Returns { next, cancel }.
+export function renderEnding(el, choice, onDone, opts = {}) {
+  const T = ENDING_TIMING;
+  const parts = endingParts(choice, opts);
   el.innerHTML = `<div class="ending-wrap"><div class="ending-part"></div><div class="ending-hint">${esc(t('common.continue'))}</div></div>`;
   const box = el.querySelector('.ending-part');
   let i = -1;
@@ -308,7 +399,8 @@ export function renderEnding(el, choice, onDone) {
     box.classList.remove('in');
     void box.offsetWidth; // restart the fade
     box.classList.add('in');
-    timer = setTimeout(show, p.ms);
+    if (p.ms > 0) timer = setTimeout(show, p.ms);
+    if (p.id === 'lastLog' && opts.onTrueEnding) opts.onTrueEnding();
   };
   const finish = () => {
     if (done) return;

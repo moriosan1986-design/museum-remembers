@@ -40,6 +40,7 @@ export class Night {
     this.signalAt = config.signalLoss ? this.fxRng.range(config.signalLoss.everyMin, config.signalLoss.everyMax) : Infinity;
     this.viewed = null; // room the player was looking at last tick
     this.archiveRoom = null; // room whose daytime record photo is on screen (held), or null
+    this.archiveSeconds = 0; // game seconds the daytime record photo was on screen this night (duty record)
   }
 
   // ---------- daytime record photo (held: shows the room as it should be) ----------
@@ -75,6 +76,11 @@ export class Night {
   // Missed: faded plain anomalies + whatever is still unresolved
   get missed() {
     return this.engine.missed + this.engine.active.length;
+  }
+
+  // This night's numbers for the duty record (storage.recordClear)
+  get duty() {
+    return { found: this.found, missed: this.missed, falseReports: this.falseReports, archiveSeconds: this.archiveSeconds };
   }
 
   get locked() {
@@ -210,6 +216,7 @@ export class Night {
       this.archiveRoom = null;
       events.push({ type: 'archiveEnd' });
     }
+    if (this.archiveRoom !== null) this.archiveSeconds += dt;
     if (this.lock > 0) {
       this.lock = Math.max(0, this.lock - dt);
       if (this.lock === 0) events.push({ type: 'unlock' });

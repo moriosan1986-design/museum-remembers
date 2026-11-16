@@ -8,16 +8,16 @@ import { rooms } from '../data/rooms.js';
 import { anomalies } from '../data/anomalies.js';
 import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT, ANOMALY_TYPES } from '../data/nights.js';
 import { cards, cardText } from '../data/archive.js';
-import { logs, logFor } from '../data/logs.js';
+import { logs, logFor, lastLog } from '../data/logs.js';
 import { dict } from '../src/i18n.js';
 import { shapes } from '../src/silhouettes.js';
 import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
-import { openNights, addUnique } from '../src/storage.js';
+import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
 import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK } from '../src/camera.js';
 import { art, manifestFiles, roomSrc } from '../data/art-manifest.js';
-import { cardArt, howtoHtml, HOWTO_RULES } from '../src/screens.js';
+import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
@@ -1793,6 +1793,219 @@ section('pacing / clarity');
   const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
   check('main.js: fixed -> explain line after the sweep, before the card', /showLine\(t\(explainKey\(game\.night\.lastDef\)\), 2000, SWEEP_MS\);\s*openCards\(\)/.test(main));
   check('main.js: missed -> noteMissed', /noteMissed\(t\('hud\.missed'/.test(main));
+}
+
+// ---------- ending closure: the ending's name, the duty record, the true ending ----------
+section('ending closure');
+{
+  const n5 = nightConfig(5);
+  // night 5 to dawn, the finale answered with `choice` (or left to 6:00 when null)
+  const playFinale = (choice, seed = 4) => {
+    const night = makeNight(seed, n5);
+    while (night.state === 'playing') {
+      night.update(0.25, 'jurassic');
+      for (const d of night.active.filter((a) => a.room !== 'jurassic')) night.report(d.room, d.exhibit);
+      if (night.threat) night.report('corridor', SHADOW);
+      if (choice && night.unknown) night.choose(choice);
+    }
+    return night;
+  };
+  const fullTotals = { found: 1, missed: 2, falseReports: 3, retries: 4, archiveSeconds: 5 };
+  const arch = (n) => ({ n, total: cards.length });
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const [choice, no] of [['restore', 1], ['keep', 2], [null, 2]]) {
+      const night = playFinale(choice);
+      const parts = endingParts(night.choice, { totals: fullTotals, archive: arch(3), lastLog });
+      const name = parts.find((p) => p.id === 'name');
+      const label = choice || 'no choice';
+      check(`${lang} ${label}: ENDING ${no} / 2`, night.state === 'cleared' && !!name && name.html.includes(`ENDING ${no} / 2`) && endingNo(night.choice) === `ENDING ${no} / 2`, name && name.html);
+      check(`${lang} ${label}: the ending's name`, name.html.includes(dict[lang][`ending.mark.${no === 1 ? 'restore' : 'keep'}`]));
+      check(`${lang} ${label}: line -> shared line -> name -> duty record -> credits`, parts.map((p) => p.id).join() === 'line,common,name,duty,credits', parts.map((p) => p.id).join());
+      check(`${lang} ${label}: the ending lines are unchanged`, parts[0].html.includes(dict[lang][no === 1 ? 'ending.restore' : 'ending.keep'].replace(/"/g, '&quot;').replace(/'/g, '&#39;')) && parts[1].html.includes(dict[lang]['ending.common'].replace(/"/g, '&quot;')));
+    }
+  }
+  check('ending names as in the memo', dict.ja['ending.mark.restore'] === '現在の学説' && dict.en['ending.mark.restore'] === 'As Currently Understood' && dict.ja['ending.mark.keep'] === 'まだ名前のない姿' && dict.en['ending.mark.keep'] === 'Not Yet Named');
+  check('TRUE ENDING / Night Shift', dict.en['ending.true'] === 'TRUE ENDING' && dict.ja['ending.true'] === 'TRUE ENDING' && dict.en['ending.true.name'] === 'Night Shift' && dict.ja['ending.true.name'] === '夜勤');
+
+  // the duty record follows what was played: one night as a headless run
+  // spec: { fix: plain anomalies fixed, wrong: wrong reports, hold: seconds of the daytime record, miss: plain anomalies left to fade, fail }
+  const playDuty = (spec) => {
+    const night = makeNight(31, quiet, 200);
+    if (spec.fail) {
+      night.force('trex-upright');
+      run(night, AT.failed + 1, 'triassic');
+      return night;
+    }
+    if (spec.hold) {
+      night.startArchive('jurassic');
+      run(night, spec.hold, 'jurassic');
+      night.stopArchive();
+    }
+    const fixes = ['coelo-flip', 'raptor-dup', 'ptera-vanish'].slice(0, spec.fix);
+    for (const id of fixes) {
+      const def = anomalies.find((a) => a.id === id);
+      night.force(id);
+      night.report(def.room, def.exhibit);
+    }
+    for (let i = 0; i < spec.wrong; i++) {
+      night.report('triassic', 'eoraptor');
+      run(night, n1.falseReportLock + 0.5, 'corridor');
+    }
+    for (const id of ['skull-flip', 'iguanodon-flip'].slice(0, spec.miss)) night.force(id);
+    run(night, 200, 'corridor');
+    return night;
+  };
+  const saved = normalize(null);
+  const plan = [
+    // night, attempts in order
+    [1, [{ fix: 2, wrong: 0, hold: 3, miss: 0 }]],
+    [2, [{ fail: true }, { fail: true }, { fix: 1, wrong: 1, hold: 0, miss: 1 }]],
+    [3, [{ fix: 3, wrong: 2, hold: 1.5, miss: 2 }, { fail: true }, { fix: 1, wrong: 0, hold: 2, miss: 0 }]], // played again later: the last clear counts
+    [4, [{ fix: 0, wrong: 0, hold: 0, miss: 1 }]],
+    [5, [{ fail: true }, { fix: 2, wrong: 1, hold: 4, miss: 0 }]],
+  ];
+  const want = { found: 0, missed: 0, falseReports: 0, retries: 0, archiveSeconds: 0 };
+  let states = [];
+  for (const [no, attempts] of plan) {
+    let last = null;
+    for (const spec of attempts) {
+      const night = playDuty(spec);
+      states.push(`${no}:${night.state}`);
+      if (night.state === 'cleared') {
+        recordClear(saved, no, night.duty);
+        last = spec;
+      } else {
+        recordFail(saved, no);
+        want.retries++;
+      }
+    }
+    want.found += last.fix;
+    want.missed += last.miss;
+    want.falseReports += last.wrong;
+    want.archiveSeconds += last.hold;
+  }
+  want.archiveSeconds = Math.round(want.archiveSeconds);
+  const wantStates = plan.flatMap(([no, a]) => a.map((s) => `${no}:${s.fail ? 'failed' : 'cleared'}`)).join();
+  check('duty runs: cleared / lost as planned', states.join() === wantStates, states.join());
+  check('daytime record seconds are counted by the night', Math.abs(playDuty({ fix: 0, wrong: 0, hold: 3, miss: 0 }).archiveSeconds - 3) < 0.05);
+  const got = dutyTotals(saved, LAST_NIGHT);
+  check('duty record totals match the play (last clear counts, retries added up)', JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(got)} vs ${JSON.stringify(want)}`);
+  check('night 3: the numbers of the last clear', saved.nightStats[3].found === 1 && saved.nightStats[3].falseReports === 0 && saved.nightStats[3].fails === 1, JSON.stringify(saved.nightStats[3]));
+  check('the save survives JSON', JSON.stringify(dutyTotals(normalize(JSON.parse(JSON.stringify(saved))), LAST_NIGHT)) === JSON.stringify(want));
+  setLang('en');
+  const sheet = dutyHtml(got, arch(10));
+  check('duty sheet shows each number', [`<dd>${want.found}</dd>`, `<dd>${want.missed}</dd>`, `<dd>${want.falseReports}</dd>`, `<dd>${want.retries}</dd>`, `<dd>${want.archiveSeconds} s</dd>`, `<dd>10 / 10</dd>`].every((s) => sheet.includes(s)), sheet);
+  check('duty sheet: no ranks', !/\b[SABC] rank|rank|評価/i.test(sheet + dict.en['duty.title'] + dict.ja['duty.title']));
+  check('main.js keeps the duty record', /recordClear\(saved, n\.number, n\.duty\)/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')) && /recordFail\(saved, n\.number\)/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')));
+
+  // saves of the earlier version: no numbers -> "—", never an error
+  for (const old of [{ clearedNight: 5, cards: ['trex-upright'], endings: ['keep'] }, { nightStats: [] }, { nightStats: 'x' }, { nightStats: { 1: { fails: 2 }, 2: null } }, null]) {
+    let ok = true;
+    let html = '';
+    try {
+      const s = normalize(old);
+      const tot = dutyTotals(s, LAST_NIGHT);
+      html = endingParts('keep', { totals: tot, archive: arch(1), lastLog }).find((p) => p.id === 'duty').html;
+      ok = Object.values(tot).every((v) => v === null) && (html.match(/<dd>—<\/dd>/g) || []).length === 5 && html.includes('<dd>1 / 10</dd>');
+    } catch (e) {
+      ok = false;
+      html = e.message;
+    }
+    check(`old save ${JSON.stringify(old)}: duty record with "—"`, ok, html);
+  }
+  check('one night without numbers -> "—" (no partial sums)', dutyTotals({ nightStats: { ...saved.nightStats, 4: { fails: 1 } } }, LAST_NIGHT).found === null);
+
+  // 10 / 10: R's last entry and TRUE ENDING; 9 / 10: the drawer line instead
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    const full = endingParts('keep', { totals: want, archive: arch(10), lastLog });
+    check(`${lang} 10/10: ... duty -> one more page -> R's last entry -> TRUE ENDING -> credits`, full.map((p) => p.id).join() === 'line,common,name,duty,onemore,lastLog,true,credits', full.map((p) => p.id).join());
+    check(`${lang} 10/10: no drawer line`, !full.find((p) => p.id === 'duty').html.includes('duty-drawer'));
+    check(`${lang} 10/10: lines`, full.find((p) => p.id === 'onemore').html.includes(dict[lang]['ending.onemore']) && full.find((p) => p.id === 'true').html.includes('TRUE ENDING') && full.find((p) => p.id === 'true').html.includes(dict[lang]['ending.true.name']));
+    check(`${lang} 10/10 with the other ending too`, endingParts('restore', { totals: want, archive: arch(10), lastLog }).some((p) => p.id === 'lastLog'));
+    const nine = endingParts('restore', { totals: want, archive: arch(9), lastLog });
+    check(`${lang} 9/10: no last entry`, nine.map((p) => p.id).join() === 'line,common,name,duty,credits');
+    const drawer = { en: 'There is something at the back of the drawer you have not read yet. (Archive 9 / 10)', ja: '引き出しの奥に、まだ読んでいない記録がある。（アーカイブ 9 / 10）' }[lang];
+    check(`${lang} 9/10: the drawer line`, nine.find((p) => p.id === 'duty').html.includes(`<p class="duty-drawer">${drawer}</p>`), nine.find((p) => p.id === 'duty').html);
+  }
+  check('one more page (memo)', dict.ja['ending.onemore'] === '引き出しの奥に、もう1枚あった。' && dict.en['ending.onemore'] === 'There was one more page at the back of the drawer.');
+
+  // the last entry, word for word
+  const memoEn = [
+    'Last entry.',
+    'I stopped reporting all of them a while ago. Every night I let one stay. The one that looked most tired of standing the right way.',
+    "They don't want the office. They want the floor. To stand where they stood when people looked up at them and believed.",
+    'We built them wrong. Then we were ashamed, and we put them in the basement. But they were the best we knew. That is not the same as a lie.',
+    "I wrote the plaque myself. Night guard. Twentieth-century reconstruction. Put me in the prep lab. It's quiet there.",
+    'Whoever reads this: you will be out of date too. Stand up straight while you can.',
+    '——R',
+  ];
+  const memoJa = [
+    '最後の記録。',
+    '全部を報告するのは、だいぶ前にやめた。毎晩ひとつだけ、そのままにしておく。正しい姿で立っているのに、いちばん疲れて見えるやつを。',
+    'あれらが来たいのは警備室じゃない。展示室だ。見上げられて、信じられていた、あの場所に立ちたいだけだ。',
+    'おれたちはあれらをまちがって作った。それから恥ずかしくなって、地下にしまった。でも、あれはあのときの精いっぱいだった。うそとはちがう。',
+    '札は自分で書いた。夜間警備員、20世紀の復元。置き場所は標本準備室にしてくれ。あそこは静かだ。',
+    'これを読んでいるだれかへ。あんたもいつか古くなる。立っていられるうちは、まっすぐ立っていろ。',
+    '——R',
+  ];
+  check('last entry (en) word for word', lastLog.en.split('\n\n').join('|') === memoEn.join('|'), lastLog.en);
+  check('last entry (ja) word for word', lastLog.ja.split('\n\n').join('|') === memoJa.join('|'), lastLog.ja);
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    const html = lastLogHtml(lastLog);
+    const shown = html.match(/<div class="log-text">([\s\S]*)<\/div><\/div>$/);
+    const text = shown && shown[1].replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&amp;/g, '&');
+    check(`last entry on screen (${lang}) is the memo text`, text === (lang === 'en' ? memoEn : memoJa).join('\n\n'));
+  }
+  check('the guard plaque matches the entry', lastLog.ja.includes('夜間警備員') && nightConfig(5).fixtures[0].exhibit.nameKey && dict.ja[nightConfig(5).fixtures[0].exhibit.nameKey].startsWith('夜間警備員'));
+
+  // playing it: the last entry is remembered once shown, then the archive and the title have it
+  const playThrough = (archive) => {
+    const box = { className: '', innerHTML: '', style: { setProperty() {} }, classList: { add() {}, remove() {} }, offsetWidth: 0 };
+    const el = { innerHTML: '', querySelector: () => box, addEventListener() {}, removeEventListener() {} };
+    const s = normalize({ cards: cards.slice(0, archive.n).map((c) => c.id), endings: ['keep'] });
+    let done = 0;
+    let seenAt = null;
+    const shown = [];
+    const r = renderEnding(el, 'keep', () => done++, {
+      totals: dutyTotals(s, LAST_NIGHT),
+      archive,
+      lastLog,
+      onTrueEnding: () => {
+        s.trueEnding = true;
+        seenAt = shown.length;
+      },
+    });
+    shown.push(box.innerHTML);
+    for (let i = 0; i < 20 && !done; i++) {
+      r.next();
+      if (!done) shown.push(box.innerHTML);
+    }
+    r.cancel();
+    return { s, done, seenAt, shown };
+  };
+  setLang('ja');
+  const p10 = playThrough(arch(10));
+  check('10/10 played through: ends once', p10.done === 1 && p10.shown.length === 8, String(p10.shown.length));
+  check('10/10: remembered when the last entry shows', p10.s.trueEnding === true && p10.seenAt === 5 &&p10.shown[5].includes('最後の記録。'), String(p10.seenAt));
+  check('after it: R の最後の記録 at the end of the archive', /R の最後の記録<\/span><\/button>$/.test(archiveListHtml(cards, p10.s.cards, p10.s.trueEnding ? lastLog : null)));
+  check('after it: TRUE ENDING on the title', endingMarksHtml(p10.s.endings, p10.s.trueEnding).includes('TRUE ENDING'));
+  const p9 = playThrough(arch(9));
+  check('9/10 played through: nothing remembered', p9.done === 1 && p9.s.trueEnding === false && p9.seenAt === null && p9.shown.length === 5);
+  check('before it: no last entry in the archive', !archiveListHtml(cards, p9.s.cards, null).includes('R の最後の記録'));
+  check('before it: no TRUE ENDING on the title', !endingMarksHtml(['keep'], false).includes('TRUE ENDING'));
+  const marks = endingMarksHtml(['keep'], false);
+  check('title marks: the seen ending by name, the other as ？？？', marks.includes('まだ名前のない姿') && marks.includes('？？？') && !marks.includes('現在の学説'), marks);
+  check('title marks: nothing before any ending', endingMarksHtml([], false) === '');
+  setLang('en');
+  check('title marks (en)', endingMarksHtml(['restore', 'keep'], true).includes('As Currently Understood') && endingMarksHtml(['restore'], false).includes('???'));
+  const mainSrc = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  check('main.js: archive and title get the true ending', /lastLog: saved\.trueEnding \? lastLog : null/.test(mainSrc) && /trueEnding: !!saved\.trueEnding/.test(mainSrc));
+  check('main.js: ?ending does not save', /function showDebugEnding[\s\S]*?\n}/.exec(mainSrc) && !/persist|onTrueEnding|saved\./.test(/function showDebugEnding[\s\S]*?\n}/.exec(mainSrc)[0]));
+  const ep = (q) => parseParams(q).ending;
+  check('?ending=1 / 2 / true', ep('?ending=1') === 'restore' && ep('?ending=2') === 'keep' && ep('?ending=true') === 'true' && ep('?ending=3') === null && ep('?ending=toString') === null && ep('') === null);
 }
 
 // ---------- view state / params ----------

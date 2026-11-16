@@ -4,7 +4,7 @@ import { rooms } from '../data/rooms.js';
 import { anomalies, anomalyById } from '../data/anomalies.js';
 import { NIGHT_SECONDS, LAST_NIGHT, nightConfig } from '../data/nights.js';
 import { cards, cardById } from '../data/archive.js';
-import { logFor } from '../data/logs.js';
+import { logFor, lastLog } from '../data/logs.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 import * as storage from './storage.js';
 import { parseParams } from './params.js';
@@ -114,7 +114,7 @@ function stopEnding() {
 
 function goArchive() {
   show('archive');
-  renderArchive(screens.archive, { cards, opened: saved.cards, onClose: () => goTitle() });
+  renderArchive(screens.archive, { cards, opened: saved.cards, lastLog: saved.trueEnding ? lastLog : null, onClose: () => goTitle() });
 }
 
 function goTitle() {
@@ -151,6 +151,7 @@ function goTitle() {
     cards: saved.cards,
     cardTotal: cards.length,
     endings: saved.endings,
+    trueEnding: !!saved.trueEnding,
     onArchive: () => goArchive(),
     onStart: () => startNight(game.nightNo),
     onLang: (l) => {
@@ -227,6 +228,7 @@ function finishNight() {
   n.stopArchive();
   if (n.state === 'cleared') {
     saved.clearedNight = Math.max(saved.clearedNight || 0, n.number);
+    storage.recordClear(saved, n.number, n.duty); // duty record: the last clear of the night counts
     if (n.choice) storage.addUnique(saved, 'endings', n.choice);
     persist();
     game.nightNo = Math.min(LAST_NIGHT, n.number + 1); // the title offers the next night
@@ -234,6 +236,8 @@ function finishNight() {
     else showResult(n);
     return;
   }
+  storage.recordFail(saved, n.number); // duty record: one more night played again
+  persist();
   // Lost: lights out -> (face at the camera) -> blackout -> result
   game.screen = 'failing'; // blocks input until the result shows
   monitor.closePopup();
@@ -266,12 +270,43 @@ function showResult(n) {
   );
 }
 
-// Night 5: dawn line for the choice -> shared line -> credits -> title
+// Night 5: dawn line for the choice -> shared line -> the ending's name -> duty record
+// -> (all ten cards open: R's last entry, TRUE ENDING) -> credits -> title.
+// The cards are counted now, as night 5 is cleared (cards completed later show it on the next clear).
 function showEnding(choice) {
+  const archive = { n: cards.filter((c) => saved.cards.includes(c.id)).length, total: cards.length };
+  playEnding(choice, {
+    totals: storage.dutyTotals(saved, LAST_NIGHT),
+    archive,
+    lastLog,
+    onTrueEnding: () => {
+      saved.trueEnding = true;
+      persist();
+    },
+  });
+}
+
+function playEnding(choice, opts) {
   show('ending');
-  game.ending = renderEnding(screens.ending, choice, () => {
-    game.ending = null;
-    goTitle();
+  game.ending = renderEnding(
+    screens.ending,
+    choice,
+    () => {
+      game.ending = null;
+      goTitle();
+    },
+    opts,
+  );
+}
+
+// ?ending=1 | 2 | true: that ending right away, with sample numbers. The save is not touched.
+const DEBUG_TOTALS = { found: 38, missed: 4, falseReports: 3, retries: 2, archiveSeconds: 41 };
+function showDebugEnding(which) {
+  const full = which === 'true';
+  playEnding(full ? 'restore' : which, {
+    totals: DEBUG_TOTALS,
+    archive: { n: full ? cards.length : cards.length - 3, total: cards.length },
+    lastLog,
   });
 }
 
@@ -493,4 +528,5 @@ document.addEventListener('visibilitychange', () => {
 });
 
 applyLangToDocument();
-goTitle();
+if (params.ending) showDebugEnding(params.ending);
+else goTitle();
