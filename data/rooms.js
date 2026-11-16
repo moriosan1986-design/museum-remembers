@@ -10,7 +10,9 @@
 //              The plaques are not under the exhibits but on one rail at the bottom 7 % of the feed
 //              (src/camera.js railLayout), so every pedestal must end above 93 %.
 //   w        : width, in % of feed width (a square picture is as tall as it is wide)
-//   look     : { now, old } placeholder silhouette keys (src/silhouettes.js). old may be null.
+//   look     : { now, old, old2 } placeholder silhouette keys (src/silhouettes.js). old may be null.
+//              old2 (optional): a second old look, for an anomaly with effect { type: 'old', variant: 'old2' }
+//              (picture <id>_old2.webp).
 //   foot     : (art only) transparent part of the picture below its drawn pedestal, 0-1 of the picture height.
 //              The leader line of its plaque ends at the drawn pedestal. Default 0.06.
 //   head     : (art only) transparent part above the model, 0-1 of the picture height (clickable area
@@ -30,7 +32,7 @@ export const rooms = [
     theme: { wall: '#1d2a2c', floor: '#141c1d', accent: '#3d4f47' },
     exhibits: [
       { id: 'coelophysis', nameKey: 'ex.coelophysis', x: 23, y: 92.5, w: 34, foot: 0.23, head: 0.22, look: { now: 'coelophysis', old: null }, kind: 'model' },
-      { id: 'plateosaurus', nameKey: 'ex.plateosaurus', x: 53, y: 76, w: 54, foot: 0.23, head: 0.22, look: { now: 'plateosaurus', old: null }, kind: 'model' },
+      { id: 'plateosaurus', nameKey: 'ex.plateosaurus', x: 53, y: 76, w: 54, foot: 0.23, head: 0.22, look: { now: 'plateosaurus', old: 'plateosaurus-sprawl' }, kind: 'model' },
       { id: 'eoraptor', nameKey: 'ex.eoraptor', x: 78, y: 91.5, w: 30, foot: 0.23, head: 0.23, look: { now: 'eoraptor', old: null }, kind: 'model' },
     ],
   },
@@ -39,7 +41,7 @@ export const rooms = [
     nameKey: 'room.jurassic',
     theme: { wall: '#1a2630', floor: '#12191f', accent: '#34485a' },
     exhibits: [
-      { id: 'apatosaurus', nameKey: 'ex.apatosaurus', x: 26, y: 74, w: 44, foot: 0.29, head: 0.28, look: { now: 'apatosaurus', old: null }, kind: 'model' },
+      { id: 'apatosaurus', nameKey: 'ex.apatosaurus', x: 26, y: 74, w: 44, foot: 0.29, head: 0.28, look: { now: 'apatosaurus', old: 'apatosaurus-skull' }, kind: 'model' },
       { id: 'diplodocus', nameKey: 'ex.diplodocus', x: 40, y: 92.5, w: 46, foot: 0.29, head: 0.29, look: { now: 'diplodocus', old: 'diplodocus-sprawl' }, kind: 'model' },
       { id: 'brachiosaurus', nameKey: 'ex.brachiosaurus', x: 66, y: 74, w: 52, foot: 0.19, head: 0.18, look: { now: 'brachiosaurus', old: 'brachiosaurus-swamp' }, kind: 'model' },
       { id: 'stegosaurus', nameKey: 'ex.stegosaurus', x: 82, y: 92.5, w: 32, foot: 0.2, head: 0.19, look: { now: 'stegosaurus', old: 'stegosaurus-flat' }, kind: 'model' },
@@ -51,7 +53,7 @@ export const rooms = [
     theme: { wall: '#28231f', floor: '#1a1714', accent: '#4e4234' },
     exhibits: [
       { id: 'trex', nameKey: 'ex.trex', x: 22, y: 91.5, w: 42, foot: 0.24, head: 0.23, look: { now: 'trex', old: 'trex-upright' }, kind: 'model' },
-      { id: 'iguanodon', nameKey: 'ex.iguanodon', x: 42, y: 75, w: 36, foot: 0.25, head: 0.24, look: { now: 'iguanodon', old: 'iguanodon-horn' }, kind: 'model' },
+      { id: 'iguanodon', nameKey: 'ex.iguanodon', x: 42, y: 75, w: 36, foot: 0.25, head: 0.24, look: { now: 'iguanodon', old: 'iguanodon-horn', old2: 'iguanodon-kangaroo' }, kind: 'model' },
       { id: 'velociraptor', nameKey: 'ex.velociraptor', x: 55, y: 92.5, w: 24, foot: 0.24, head: 0.23, look: { now: 'velociraptor', old: 'velociraptor-scaly' }, kind: 'model' },
       { id: 'spinosaurus', nameKey: 'ex.spinosaurus', x: 72, y: 74, w: 52, foot: 0.25, head: 0.25, look: { now: 'spinosaurus', old: 'spinosaurus-upright' }, kind: 'model' },
       { id: 'oviraptor', nameKey: 'ex.oviraptor', x: 84, y: 92.5, w: 24, foot: 0.18, head: 0.17, look: { now: 'oviraptor', old: null }, kind: 'model' },
@@ -64,7 +66,7 @@ export const rooms = [
     exhibits: [
       { id: 'elasmosaurus', nameKey: 'ex.elasmosaurus', x: 33, y: 56, w: 54, foot: 0.14, head: 0.45, look: { now: 'elasmosaurus', old: 'elasmosaurus-head' }, kind: 'model', hang: true },
       { id: 'pteranodon', nameKey: 'ex.pteranodon', x: 74, y: 38, w: 30, look: { now: 'pteranodon', old: null }, kind: 'model', hang: true },
-      { id: 'mosasaurus', nameKey: 'ex.mosasaurus', x: 66, y: 92.5, w: 50, look: { now: 'mosasaurus', old: null }, kind: 'model' },
+      { id: 'mosasaurus', nameKey: 'ex.mosasaurus', x: 66, y: 92.5, w: 50, look: { now: 'mosasaurus', old: 'mosasaurus-fringe' }, kind: 'model' },
     ],
   },
   {

@@ -7,6 +7,8 @@
 //   kind    : 'theory' (the exhibit returns to an old scientific idea) or 'plain'
 //   effect  : how the view changes
 //     { type: 'old' }                    swap to the exhibit's old look (look.old / <id>_old.webp)
+//     { type: 'old', variant: 'old2' }   its second old look (look.old2 / <id>_old2.webp). One exhibit can
+//                                        go back to several old ideas, but only to one at a time.
 //     { type: 'flip' }                   mirrored left-right
 //     { type: 'vanish' }                 the exhibit is gone (empty pedestal)
 //     { type: 'duplicate', dx }          one more copy, dx % to the side
@@ -16,9 +18,10 @@
 //   Which types appear on which night: data/nights.js (types).
 
 export const anomalies = [
-  // --- theory (10) ---
+  // --- theory (15) ---
   { id: 'trex-upright', room: 'cretaceous', exhibit: 'trex', kind: 'theory', effect: { type: 'old' } },
   { id: 'iguanodon-horn', room: 'cretaceous', exhibit: 'iguanodon', kind: 'theory', effect: { type: 'old' } },
+  { id: 'iguanodon-kangaroo', room: 'cretaceous', exhibit: 'iguanodon', kind: 'theory', effect: { type: 'old', variant: 'old2' } },
   { id: 'raptor-scaly', room: 'cretaceous', exhibit: 'velociraptor', kind: 'theory', effect: { type: 'old' } },
   { id: 'bronto-label', room: 'jurassic', exhibit: 'apatosaurus', kind: 'theory', effect: { type: 'label', labelKey: 'label.brontosaurus' } },
   { id: 'elasmo-head', room: 'seasky', exhibit: 'elasmosaurus', kind: 'theory', effect: { type: 'old' } },
@@ -27,6 +30,10 @@ export const anomalies = [
   { id: 'stego-flat', room: 'jurassic', exhibit: 'stegosaurus', kind: 'theory', effect: { type: 'old' } },
   { id: 'spino-upright', room: 'cretaceous', exhibit: 'spinosaurus', kind: 'theory', effect: { type: 'old' } },
   { id: 'ovi-label', room: 'cretaceous', exhibit: 'oviraptor', kind: 'theory', effect: { type: 'label', labelKey: 'label.eggThief' } },
+  { id: 'apato-skull', room: 'jurassic', exhibit: 'apatosaurus', kind: 'theory', effect: { type: 'old' } },
+  { id: 'mosa-fringe', room: 'seasky', exhibit: 'mosasaurus', kind: 'theory', effect: { type: 'old' } },
+  { id: 'plateo-sprawl', room: 'triassic', exhibit: 'plateosaurus', kind: 'theory', effect: { type: 'old' } },
+  { id: 'coelo-cannibal', room: 'triassic', exhibit: 'coelophysis', kind: 'theory', effect: { type: 'label', labelKey: 'label.cannibal' } },
 
   // --- plain: Triassic Hall ---
   { id: 'coelo-flip', room: 'triassic', exhibit: 'coelophysis', kind: 'plain', effect: { type: 'flip' } },
@@ -59,4 +66,11 @@ export const anomalies = [
 
 export function anomalyById(id) {
   return anomalies.find((a) => a.id === id) || null;
+}
+
+// Which old look an anomaly shows: 'old', 'old2', ... (the key in the exhibit's look), or null when it
+// does not change the shape (plaque, flip, ...)
+export function oldVariant(def) {
+  if (!def || !def.effect || def.effect.type !== 'old') return null;
+  return def.effect.variant || 'old';
 }

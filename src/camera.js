@@ -1,7 +1,7 @@
 // Monitor screen: the camera feed (room + exhibits + CCTV look) and the side panel.
 
 import { t, dict, getLang } from './i18n.js';
-import { anomalies } from '../data/anomalies.js';
+import { anomalies, oldVariant } from '../data/anomalies.js';
 import { silhouetteSvg, VIEW_W, VIEW_H } from './silhouettes.js';
 import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc } from '../data/art-manifest.js';
 import { SHADOW } from './anomaly-engine.js';
@@ -35,6 +35,7 @@ export function viewState(room, activeDefs, absentIds = [], extra = [], unknown 
       ex,
       unknownLook: unknown && unknown.exhibit === ex.id ? unknown.look : null,
       old: fx.type === 'old',
+      variant: oldVariant(def) || 'old', // which old look ('old' / 'old2'), used when old is true
       flip: fx.type === 'flip',
       gone: fx.type === 'vanish' || absent,
       absent,
@@ -53,17 +54,20 @@ export function shadowState(threat, findExhibit) {
   if (!threat) return null;
   const ex = findExhibit(threat.def.room, threat.def.exhibit);
   if (!ex) return null;
-  return { ex, near: threat.stage === 'door' };
+  // def: the anomaly that brought it down (its shadow takes the old look that anomaly showed)
+  return { ex, near: threat.stage === 'door', def: threat.def };
 }
 
 // ---------- what is drawn for an exhibit: real art (data/art-manifest.js) or a silhouette ----------
 // Returns { kind: 'art', src } or { kind: 'sil', key }
 //   now look : <id>.webp if listed, else the silhouette
-//   old look : <id>_old.webp if listed, else the old silhouette (even when the now look is art)
+//   old look : <id>_<variant>.webp if listed, else that old silhouette (even when the now look is art).
+//              variant: 'old' (look.old) or 'old2' (look.old2)
 //   unknown  : <id>_unknown.webp if listed, else the placeholder silhouette
-export function figureArt(ex, { old = false, unknownLook = null } = {}, m = art) {
+export function figureArt(ex, { old = false, variant = 'old', unknownLook = null } = {}, m = art) {
   if (unknownLook) return m.unknown ? { kind: 'art', src: exhibitSrc(ex.id, 'unknown') } : { kind: 'sil', key: unknownLook };
-  if (old && ex.look.old) return hasOld(ex.id, m) ? { kind: 'art', src: exhibitSrc(ex.id, 'old') } : { kind: 'sil', key: ex.look.old };
+  const v = variant || 'old';
+  if (old && ex.look[v]) return hasOld(ex.id, m, v) ? { kind: 'art', src: exhibitSrc(ex.id, v) } : { kind: 'sil', key: ex.look[v] };
   return hasNow(ex.id, m) ? { kind: 'art', src: exhibitSrc(ex.id) } : { kind: 'sil', key: ex.look.now };
 }
 
@@ -332,7 +336,7 @@ function corridorHtml() {
 
 // The figure in the corridor. Reported like an exhibit (data-ex = SHADOW).
 function shadowHtml(sh) {
-  return `<div class="exhibit shadow ${sh.near ? 'near' : 'far'}" data-ex="${esc(SHADOW)}"><div class="figure">${shadowArtHtml(sh.ex)}</div></div>`;
+  return `<div class="exhibit shadow ${sh.near ? 'near' : 'far'}" data-ex="${esc(SHADOW)}"><div class="figure">${shadowArtHtml(sh.ex, undefined, sh.def)}</div></div>`;
 }
 
 // What the feed shows for this room: { html, dark, missing }. No DOM needed.

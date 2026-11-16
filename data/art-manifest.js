@@ -4,6 +4,7 @@
 //
 //   now     : exhibit ids with assets/exhibits/<id>.webp      (the exhibit as it is now)
 //   old     : exhibit ids with assets/exhibits/<id>_old.webp  (its old-theory look; also the corridor shadow)
+//   old2    : exhibit ids with assets/exhibits/<id>_old2.webp (its second old look, look.old2 in data/rooms.js)
 //   unknown : true when assets/exhibits/<finale exhibit>_unknown.webp exists (night 5: trex_unknown.webp)
 //   rooms   : room ids with a camera background assets/rooms/room_<file name>.webp (16:9)
 //
@@ -36,6 +37,8 @@ export const art = {
     'brachiosaurus',
     'stegosaurus',
   ],
+  // (iguanodon_old2.webp is to come: add 'iguanodon' here with the file)
+  old2: [],
   unknown: false,
   rooms: ['jurassic', 'cretaceous'],
 };
@@ -47,14 +50,18 @@ export const exhibitSrc = (id, variant = '') => `assets/exhibits/${id}${variant 
 export const roomSrc = (roomId) => `assets/rooms/room_${ROOM_FILE[roomId] || roomId}.webp`;
 
 export const hasNow = (id, m = art) => m.now.includes(id);
-export const hasOld = (id, m = art) => m.old.includes(id);
+// variant: which old look ('old', 'old2'); a list left out counts as empty
+export const hasOld = (id, m = art, variant = 'old') => (m[variant] || []).includes(id);
 export const hasRoom = (roomId, m = art) => m.rooms.includes(roomId);
+
+// The old-look lists of the manifest
+export const OLD_VARIANTS = ['old', 'old2'];
 
 // Every file the list above promises, relative to the project root
 export function manifestFiles(m = art, finaleExhibit = 'trex') {
   return [
     ...m.now.map((id) => exhibitSrc(id)),
-    ...m.old.map((id) => exhibitSrc(id, 'old')),
+    ...OLD_VARIANTS.flatMap((v) => (m[v] || []).map((id) => exhibitSrc(id, v))),
     ...(m.unknown ? [exhibitSrc(finaleExhibit, 'unknown')] : []),
     ...m.rooms.map((r) => roomSrc(r)),
   ];

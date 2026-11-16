@@ -9,7 +9,7 @@
 //   maxActive           : max unresolved anomalies at the same time (every stage counts)
 //   theoryRatio         : chance (0-1) that a new anomaly is a 'theory' one
 //   newTheory           : this night shows at least this many 'theory' anomalies never seen in earlier
-//                         nights (while there are any left), so five nights meet all ten
+//                         nights (while there are any left), so five nights meet all fifteen
 //   absentAfter         : seconds a 'theory' anomaly stays unreported before the exhibit leaves its pedestal
 //   corridorAfter       : seconds after that until it stands at the end of the corridor (CAM 6)
 //   doorAfter           : seconds after that until it is at the door (does not run while CAM 6 is watched)
@@ -47,7 +47,7 @@ const night1 = {
   spawnMax: 22,
   maxActive: 3,
   theoryRatio: 0.5,
-  newTheory: 2,
+  newTheory: 3,
   absentAfter: 25,
   corridorAfter: 12,
   doorAfter: 10,
