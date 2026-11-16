@@ -13,7 +13,10 @@ You are the night guard. Survive from 0:00 to 6:00 AM (3 minutes).
 - While you are not looking at a camera, exhibits in that room change: an old-theory pose, a mirrored model, a missing or extra exhibit, a wrong plaque, lights out…
 - Click (or tap) a changed exhibit and choose **Report** to set it right.
 - A wrong report locks the cameras for 5 seconds while the system verifies.
-- If three anomalies stay unresolved for 20 seconds, the signal is lost.
+- An exhibit left changed for too long steps down from its pedestal, then appears in the corridor outside the security room (CAM 6) and comes closer. Report its shadow in the corridor to send it back. If it reaches the door and gets in, the night is lost.
+- While CAM 6 is on screen, the figure in the corridor does not move.
+- From night 2 the cameras get noisy; from night 3 a camera may lose its signal for a few seconds.
+- The title screen and the pause menu have a "Reduce jump scares" setting.
 
 ### Controls
 
@@ -63,10 +66,11 @@ Runs `scripts/check.js` with plain Node (syntax, i18n keys, data integrity, a he
 - `index.html`, `style.css` — page and styles
 - `src/main.js` — screen flow, input, game loop
 - `src/night.js` — one night: clock, reports, lock, hint, clear / fail (no DOM)
-- `src/anomaly-engine.js` — where and when anomalies appear (no DOM, seeded)
+- `src/anomaly-engine.js` — where and when anomalies appear and how they come down the corridor (no DOM, seeded)
 - `src/camera.js` — camera feed and side panel
-- `src/screens.js` — title, intro, result, pause
+- `src/screens.js` — title, intro, result, pause, failure sequence
 - `src/silhouettes.js` — placeholder art
+- `src/threat-art.js` — art of the corridor shadow and the failure (placeholder silhouettes; real art goes in `THREAT_ART`)
 - `src/i18n.js`, `src/storage.js`, `src/params.js`, `src/rng.js`
 - `data/rooms.js`, `data/anomalies.js`, `data/nights.js` — content and tuning
 

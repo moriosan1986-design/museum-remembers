@@ -1,36 +1,55 @@
-// One night of play: clock, reports, lock after a wrong report, hint, clear / fail. No DOM.
+// One night of play: clock, reports, lock after a wrong report, hint, camera trouble
+// (noise / NO SIGNAL), clear / fail. No DOM.
 
-import { AnomalyEngine } from './anomaly-engine.js';
+import { AnomalyEngine, SHADOW } from './anomaly-engine.js';
+import { createRng } from './rng.js';
 
 const STEP = 0.25; // max simulation step (seconds) so fast-forward follows the same rules
+const FX_SEED_SALT = 0x5bd1e995; // camera trouble uses its own random stream (anomalies stay the same per seed)
 
 export class Night {
   constructor({ number, config, rooms, anomalies, seed, nightSeconds }) {
     this.number = number;
     this.config = config;
+    this.rooms = rooms;
     this.nightSeconds = nightSeconds;
     this.seed = seed;
     this.engine = new AnomalyEngine({ rooms, anomalies, config, seed });
+    this.fxRng = createRng((Number(seed) ^ FX_SEED_SALT) >>> 0);
     this.t = 0;
     this.state = 'playing'; // 'playing' | 'cleared' | 'failed'
     this.found = 0;
+    this.repelled = 0;
     this.falseReports = 0;
     this.lock = 0;
-    this.overload = 0;
     this.hints = (config.scripted || []).filter((s) => s.hintAfter != null).map((s) => ({ ...s, spawnedAt: null, shown: false }));
     this.hint = null; // { cam, anomaly }
+    this.tipShown = false;
+    this.breach = null; // def of the exhibit that got in (failed)
+    this.noise = 0; // seconds of picture noise left
+    this.noiseAt = config.noise ? this.fxRng.range(config.noise.everyMin, config.noise.everyMax) : Infinity;
+    this.signalLoss = null; // { room, left }
+    this.signalAt = config.signalLoss ? this.fxRng.range(config.signalLoss.everyMin, config.signalLoss.everyMax) : Infinity;
+    this.viewed = null; // room the player was looking at last tick
   }
 
   get active() {
     return this.engine.active.map((a) => a.def);
   }
 
+  // Missed: faded plain anomalies + whatever is still unresolved
   get missed() {
-    return this.engine.active.length;
+    return this.engine.missed + this.engine.active.length;
   }
 
   get locked() {
     return this.lock > 0;
+  }
+
+  // { def, stage: 'corridor' | 'door' } or null
+  get threat() {
+    const a = this.engine.threat();
+    return a ? { def: a.def, stage: a.stage } : null;
   }
 
   // 0..6 hours as { h, m }
@@ -39,18 +58,26 @@ export class Night {
     return { h: Math.floor(total / 60), m: total % 60 };
   }
 
-  get overloadLeft() {
-    return Math.max(0, this.config.failSeconds - this.overload);
+  // The room the player really sees: a camera with NO SIGNAL shows nothing.
+  effectiveView(viewedRoom) {
+    if (this.signalLoss && this.signalLoss.room === viewedRoom) return null;
+    return viewedRoom;
   }
 
-  get overloaded() {
-    return this.engine.active.length >= this.config.failActive;
+  isSignalLost(roomId) {
+    return !!(this.signalLoss && this.signalLoss.room === roomId);
   }
 
   force(id) {
     const ev = this.engine.force(id, this.t);
     if (ev) this.noteSpawn(ev);
     return ev;
+  }
+
+  // Debug / tests: cut one camera now
+  forceSignalLoss(roomId, seconds) {
+    this.signalLoss = { room: roomId, left: seconds };
+    this.engine.version++;
   }
 
   noteSpawn(ev) {
@@ -69,6 +96,34 @@ export class Night {
     return events;
   }
 
+  cameraTrouble(dt, viewedRoom, events) {
+    const c = this.config;
+    if (this.noise > 0) this.noise = Math.max(0, this.noise - dt);
+    if (c.noise && this.t >= this.noiseAt) {
+      this.noise = this.fxRng.range(c.noise.durMin, c.noise.durMax);
+      this.noiseAt = this.t + this.fxRng.range(c.noise.everyMin, c.noise.everyMax);
+      events.push({ type: 'noise', seconds: this.noise });
+    }
+    if (this.signalLoss) {
+      this.signalLoss.left -= dt;
+      if (this.signalLoss.left <= 1e-9) {
+        events.push({ type: 'signal', room: this.signalLoss.room });
+        this.signalLoss = null;
+        this.engine.version++;
+      }
+    }
+    if (c.signalLoss && !this.signalLoss && this.t >= this.signalAt) {
+      // Half of the time it is the camera on screen, otherwise any other one
+      const others = this.rooms.map((r) => r.id).filter((id) => id !== viewedRoom);
+      const room = viewedRoom && this.fxRng.next() < 0.5 ? viewedRoom : this.fxRng.pick(others);
+      const seconds = this.fxRng.range(c.signalLoss.durMin, c.signalLoss.durMax);
+      this.signalLoss = { room, left: seconds };
+      this.signalAt = this.t + seconds + this.fxRng.range(c.signalLoss.everyMin, c.signalLoss.everyMax);
+      this.engine.version++;
+      events.push({ type: 'nosignal', room, seconds });
+    }
+  }
+
   tick(dt, viewedRoom, events) {
     this.t += dt;
     if (this.lock > 0) {
@@ -83,33 +138,40 @@ export class Night {
       return;
     }
 
-    for (const ev of this.engine.update(this.t, viewedRoom)) {
-      this.noteSpawn(ev);
+    this.cameraTrouble(dt, viewedRoom, events);
+    const seen = this.effectiveView(viewedRoom);
+    this.viewed = seen;
+
+    for (const ev of this.engine.update(this.t, seen)) {
+      if (ev.type === 'spawn') this.noteSpawn(ev);
+      if (ev.type === 'absent' && this.config.absentTip && !this.tipShown) {
+        this.tipShown = true;
+        events.push({ type: 'tip', key: 'tip.absent' });
+      }
+      if (ev.type === 'fail' && this.state === 'playing') {
+        this.state = 'failed';
+        this.breach = this.engine.entry(ev.id).def;
+        events.push(ev);
+        events.push({ type: 'failed', id: ev.id });
+        return;
+      }
       events.push(ev);
     }
 
+    if (this.hint && this.engine.stageOf(this.hint.anomaly) !== 'anomaly') this.hint = null;
     for (const h of this.hints) {
       if (h.shown || h.spawnedAt === null) continue;
-      if (!this.engine.isActive(h.anomaly)) continue;
+      if (this.engine.stageOf(h.anomaly) !== 'anomaly') continue;
       if (this.t - h.spawnedAt >= h.hintAfter) {
         h.shown = true;
         this.hint = { cam: h.hintCam, anomaly: h.anomaly };
         events.push({ type: 'hint', cam: h.hintCam, anomaly: h.anomaly });
       }
     }
-
-    if (this.overloaded) {
-      this.overload += dt;
-      if (this.overload >= this.config.failSeconds - 1e-9) {
-        this.state = 'failed';
-        events.push({ type: 'failed' });
-      }
-    } else {
-      this.overload = 0;
-    }
   }
 
-  // Returns 'fixed' | 'none' | 'locked' | 'ended'
+  // Returns 'fixed' | 'repelled' | 'absent' | 'none' | 'locked' | 'ended'
+  //   absent: the exhibit has left its pedestal; reporting the pedestal cannot bring it back (no lock)
   report(roomId, exhibitId) {
     if (this.state !== 'playing') return 'ended';
     if (this.locked) return 'locked';
@@ -117,9 +179,13 @@ export class Night {
     if (def) {
       this.found++;
       if (this.hint && this.hint.anomaly === def.id) this.hint = null;
-      if (!this.overloaded) this.overload = 0;
+      if (exhibitId === SHADOW) {
+        this.repelled++;
+        return 'repelled';
+      }
       return 'fixed';
     }
+    if (this.engine.isAbsent(roomId, exhibitId)) return 'absent';
     this.falseReports++;
     this.lock = this.config.falseReportLock;
     return 'none';

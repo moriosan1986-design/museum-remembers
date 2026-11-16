@@ -22,7 +22,8 @@ export const dict = {
       'You are the night guard of a dinosaur museum. Watch the six cameras until 6:00 AM.\n' +
       'While you are not looking, the exhibits change. Click (or tap) a changed exhibit and report it to set it right.\n' +
       'A wrong report locks the cameras for 5 seconds while the system verifies.\n' +
-      'If three anomalies are left unresolved for too long, you fail.\n\n' +
+      'An exhibit left changed for too long steps down from its pedestal and comes along the corridor (CAM 6) toward you. Report its shadow in the corridor to send it back.\n' +
+      'It does not move while CAM 6 is on screen. If it reaches you, the night is lost.\n\n' +
       'Left Shift / Right Shift: previous / next camera\n' +
       '← → or A D, number keys 1–6, or the camera list: switch cameras\n' +
       'Esc: pause\n\n' +
@@ -37,7 +38,9 @@ export const dict = {
     'hud.reported': 'Reported: {n}',
     'hud.warnings': 'Warnings',
     'hud.noWarnings': 'No warnings',
-    'hud.overload': 'Too many unresolved anomalies. Signal loss in {s}s',
+    'hud.absent': 'Exhibit missing: CAM {n}',
+    'hud.corridor': 'Something is in the corridor: CAM {n}',
+    'hud.door': 'It is at the door: CAM {n}',
     'hud.hint': 'Check CAM {n}',
     'hud.pause': 'Pause',
     'hud.prev': 'Prev',
@@ -49,6 +52,17 @@ export const dict = {
     'report.fixed': 'Anomaly corrected',
     'report.none': 'No anomaly',
     'report.verifying': 'VERIFYING…',
+    'report.absent': 'The exhibit is not on its pedestal',
+    'report.repelled': 'It went back to its pedestal',
+
+    'osd.missing': 'UNABLE TO CONFIRM EXHIBIT',
+    'osd.noSignal': 'NO SIGNAL',
+    'tip.absent': 'An exhibit has left its pedestal. Check the corridor (CAM 6).',
+
+    'settings.reduceScare': 'Reduce jump scares',
+    'title.scareNotice': 'This game contains jump scares. You can reduce them in the settings.',
+    'common.on': 'ON',
+    'common.off': 'OFF',
 
     'pause.title': 'Paused',
     'pause.resume': 'Resume',
@@ -62,9 +76,8 @@ export const dict = {
     'clear.false': 'False reports: {n}',
     'clear.next': 'Next night',
 
-    'fail.title': 'SIGNAL LOST',
-    'fail.sub': 'The museum remembered too much.',
-    'fail.retry': 'Retry',
+    'fail.title': 'The night shift never ended.',
+    'fail.retry': 'Retry NIGHT {n}',
     'common.toTitle': 'Title',
 
     'room.triassic': 'Triassic Hall',
@@ -117,7 +130,8 @@ export const dict = {
       'あなたは恐竜博物館の夜間警備員です。午前6時まで、6台の監視カメラを見張ってください。\n' +
       '見ていない間に、展示が変わります。変わった展示をクリック（タップ）して報告すると、元に戻ります。\n' +
       'まちがった報告をすると、照合のためカメラが5秒間操作できなくなります。\n' +
-      '直していない異変が3つたまったまま時間がたつと、失敗です。\n\n' +
+      '変わったまま放っておいた展示は、台からおりて廊下（CAM 6）を警備室へ近づいてきます。廊下の影を報告すると追い返せます。\n' +
+      'CAM 6 を映している間は、影は動きません。たどり着かれると失敗です。\n\n' +
       '左 Shift／右 Shift：前のカメラ／次のカメラ\n' +
       '← → または A D、数字キー 1〜6、カメラ一覧：カメラの切り替え\n' +
       'Esc：一時停止\n\n' +
@@ -132,7 +146,9 @@ export const dict = {
     'hud.reported': '報告済み：{n}',
     'hud.warnings': '警告',
     'hud.noWarnings': '警告なし',
-    'hud.overload': '未確認の異変が多すぎます。あと{s}秒で信号が途絶えます',
+    'hud.absent': '展示物が見当たりません：CAM {n}',
+    'hud.corridor': '廊下に何かいます：CAM {n}',
+    'hud.door': 'ドアの前にいます：CAM {n}',
     'hud.hint': 'CAM {n} を確認',
     'hud.pause': '一時停止',
     'hud.prev': '前へ',
@@ -144,6 +160,17 @@ export const dict = {
     'report.fixed': '異変を修正しました',
     'report.none': '異常なし',
     'report.verifying': '照合中…',
+    'report.absent': '台に展示物がありません',
+    'report.repelled': '展示を台に追い返しました',
+
+    'osd.missing': '展示物を確認できません',
+    'osd.noSignal': 'NO SIGNAL',
+    'tip.absent': '展示が台を離れました。廊下（CAM 6）を確認してください',
+
+    'settings.reduceScare': '驚かし演出を弱める',
+    'title.scareNotice': 'このゲームには驚かす演出があります。設定で弱められます',
+    'common.on': 'ON',
+    'common.off': 'OFF',
 
     'pause.title': '一時停止',
     'pause.resume': '再開',
@@ -157,9 +184,8 @@ export const dict = {
     'clear.false': 'まちがい報告：{n}',
     'clear.next': '次の夜へ',
 
-    'fail.title': '信号途絶',
-    'fail.sub': '博物館は、思い出しすぎた。',
-    'fail.retry': 'もう一度',
+    'fail.title': '夜勤は終わらなかった',
+    'fail.retry': 'NIGHT {n} をやり直す',
     'common.toTitle': 'タイトル',
 
     'room.triassic': '三畳紀ホール',

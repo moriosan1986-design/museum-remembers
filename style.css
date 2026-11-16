@@ -304,3 +304,97 @@ button { font: inherit; color: inherit; }
 .overlay { position: absolute; inset: 0; z-index: 20; }
 .pause-wrap { background: rgba(2, 5, 5, 0.94); }
 .seed { font-size: 12px; color: #4f6b64; }
+
+/* ---------- settings / notice ---------- */
+.row-label.wide { min-width: 0; }
+.title-notice { margin: 4px 0 0; font-size: 14px; color: #6f8a83; }
+
+/* ---------- threat: missing exhibit, corridor shadow ---------- */
+/* No strong full-screen flashing anywhere below: brightness changes are slow fades. */
+.osd-missing { top: auto; bottom: 18px; left: 24px; font-size: 14px; color: #f0d68a; display: none; }
+.feed.missing .osd-missing { display: block; }
+.exhibit.shadow { color: #020303; z-index: 2; }
+.exhibit.shadow .figure { filter: blur(0.6px); opacity: 0.94; }
+.exhibit.shadow:hover .figure { filter: blur(0.6px) drop-shadow(0 0 4px rgba(200, 240, 225, 0.35)); }
+.exhibit.shadow.far { left: 50%; bottom: 38%; width: 14%; }
+.exhibit.shadow.near { left: 50%; bottom: -30%; width: 130%; }
+
+.cam-btn.absent .cam-no { color: #f0d68a; animation: soft-blink 1.4s ease-in-out infinite alternate; }
+.cam-btn.threat { border-color: #b04545; }
+.cam-btn.threat .cam-no { color: #ff8c8c; animation: soft-blink 0.9s ease-in-out infinite alternate; }
+.cam-btn.lost { opacity: 0.55; }
+@keyframes soft-blink { from { opacity: 1; } to { opacity: 0.3; } }
+
+.tip {
+  position: absolute;
+  left: 50%;
+  top: 70px;
+  transform: translateX(-50%);
+  max-width: 80%;
+  padding: 12px 20px;
+  font-size: 18px;
+  line-height: 1.5;
+  color: #f0d68a;
+  background: rgba(0, 0, 0, 0.8);
+  border: 1px solid #a08a4a;
+  z-index: 7;
+  cursor: pointer;
+}
+
+/* ---------- camera trouble ---------- */
+.noise-fx {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.12s;
+  background:
+    repeating-linear-gradient(to bottom, rgba(180, 200, 195, 0.18) 0, rgba(180, 200, 195, 0.18) 1px, transparent 2px, transparent 5px),
+    repeating-linear-gradient(to bottom, transparent 0, transparent 37px, rgba(140, 160, 155, 0.22) 38px, transparent 52px);
+  mix-blend-mode: screen;
+}
+.feed.noise .noise-fx { opacity: 0.6; animation: noise-roll 0.25s steps(4) infinite; }
+.feed.noise .scene { animation: noise-jitter 0.2s steps(3) infinite; }
+@keyframes noise-roll { to { background-position: 0 13px, 0 52px; } }
+@keyframes noise-jitter {
+  0% { transform: translateX(0); }
+  33% { transform: translateX(-4px) skewX(0.6deg); }
+  66% { transform: translateX(3px); }
+  100% { transform: translateX(0); }
+}
+.nosignal-fx {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: #0b0f0f;
+  opacity: 0;
+  visibility: hidden;
+  transition: opacity 0.25s, visibility 0.25s;
+  z-index: 4;
+}
+.feed.nosignal { cursor: default; }
+.feed.nosignal .nosignal-fx { opacity: 1; visibility: visible; }
+.nosignal-text { font-family: ui-monospace, Consolas, monospace; font-size: 44px; letter-spacing: 0.25em; color: #8fb0a7; }
+
+/* ---------- failure ---------- */
+.fail-layer { z-index: 15; }
+.fail-fx { position: absolute; inset: 0; overflow: hidden; }
+.fail-dim, .fail-black { position: absolute; inset: 0; background: #000; opacity: 0; }
+.fail-dim { transition: opacity var(--lights, 800ms) ease-in; }
+.fail-fx.dim .fail-dim { opacity: 0.86; }
+.fail-peek {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  width: 170%;
+  color: #010202;
+  transform: translate(-50%, 100%);
+  transition: transform var(--peek, 600ms) cubic-bezier(0.2, 0.8, 0.3, 1);
+  filter: drop-shadow(0 0 10px rgba(120, 200, 180, 0.22));
+}
+.fail-peek .sil, .fail-peek .art { display: block; width: 100%; height: auto; }
+.fail-fx.peek .fail-peek { transform: translate(-50%, 35%); }
+.fail-black { transition: opacity var(--blackout, 400ms) ease-in; }
+.fail-fx.black .fail-black { opacity: 1; }
