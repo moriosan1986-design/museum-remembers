@@ -139,7 +139,7 @@ button { font: inherit; color: inherit; }
 /* real art: pedestal drawn in the picture; only the model itself (.hit), the plaque and a left-behind pedestal take clicks */
 .exhibit.art-ex { pointer-events: none; }
 .exhibit.art-ex .hit, .exhibit.art-ex .plaque, .exhibit.art-ex .pedestal { pointer-events: auto; }
-.exhibit.art-ex .figure { margin-bottom: calc(var(--foot, 0.06) * -100%); } /* plaque right under the drawn pedestal */
+.exhibit.art-ex .figure { margin-bottom: calc(var(--foot, 0.06) * -100%); } /* the exhibit ends at the drawn pedestal */
 .figure .art { filter: saturate(var(--art-saturate)) var(--art-tone) brightness(calc(var(--art-dim) * var(--shade, 1))); }
 .figure .art.lit {
   position: absolute;
@@ -172,9 +172,10 @@ button { font: inherit; color: inherit; }
   background: linear-gradient(#2c3735, #151b1a);
   border-top: 1px solid #44524e;
 }
+/* the wall plaque (night 5 guard plaque) */
 .plaque {
   position: relative;
-  z-index: 400; /* every plaque above every model */
+  z-index: 400;
   margin-top: 6px;
   padding: 3px 8px;
   max-width: 180%;
@@ -184,6 +185,28 @@ button { font: inherit; color: inherit; }
   background: #101716;
   border: 1px solid #34433f;
 }
+/* the plaque rail: every exhibit's plaque on one band at the bottom 7 % of the feed (src/camera.js railLayout).
+   Inside .scene, so the camera colour and the scanlines still fall on it. */
+.rail { position: absolute; inset: 0; z-index: 400; pointer-events: none; } /* above every model */
+.rail-band { position: absolute; left: 0; right: 0; bottom: 0; height: 7%; background: linear-gradient(rgba(4, 8, 8, 0.45), rgba(4, 8, 8, 0.7)); border-top: 1px solid rgba(60, 78, 74, 0.5); }
+.rail-lines { position: absolute; inset: 0; width: 100%; height: 100%; }
+.rail-lines line { stroke: #c9d8d2; stroke-width: 1; opacity: 0.3; vector-effect: non-scaling-stroke; }
+.rail-plaque {
+  position: absolute; /* left / top / width from railLayout */
+  box-sizing: border-box;
+  height: 22px;
+  padding: 2px 6px;
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+  text-align: center;
+  color: #c9d8d2;
+  background: #101716;
+  border: 1px solid #34433f;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.rail-plaque:hover { border-color: #5f9d8f; }
 .exhibit.hang::before {
   content: "";
   position: absolute;
@@ -260,7 +283,7 @@ button { font: inherit; color: inherit; }
 .toast {
   position: absolute;
   left: 50%;
-  bottom: 40px;
+  bottom: 60px; /* just above the plaque rail */
   transform: translateX(-50%);
   padding: 8px 20px;
   font-size: 20px;
@@ -366,7 +389,7 @@ button { font: inherit; color: inherit; }
 .feed.archive .tint { background: #d8d6cc; opacity: 0.38; }
 .feed.archive .vignette { opacity: 0.35; }
 .feed.archive .darkness { opacity: 0; }
-.feed.archive .exhibit { cursor: default; }
+.feed.archive .exhibit, .feed.archive .rail-plaque { cursor: default; }
 
 /* ---------- result / pause ---------- */
 .result-wrap, .pause-wrap {
@@ -394,7 +417,7 @@ button { font: inherit; color: inherit; }
 
 /* ---------- threat: missing exhibit, corridor shadow ---------- */
 /* No strong full-screen flashing anywhere below: brightness changes are slow fades. */
-.osd-missing { top: auto; bottom: 18px; left: 24px; font-size: 14px; color: #f0d68a; display: none; }
+.osd-missing { top: auto; bottom: 62px; left: 24px; font-size: 14px; color: #f0d68a; display: none; }
 .feed.missing .osd-missing { display: block; }
 .exhibit.shadow { color: #020303; z-index: 2; transform: translateX(-50%); }
 .exhibit.shadow .figure { filter: blur(0.6px); opacity: 0.94; }
@@ -458,7 +481,7 @@ button { font: inherit; color: inherit; }
   z-index: 4;
 }
 /* "no sound": tiny waveform mark where the sound would have come from */
-.cue { position: absolute; bottom: 8px; width: 30px; height: 11px; transform: translateX(-50%); color: #9fc9bd; opacity: 0; pointer-events: none; z-index: 6; }
+.cue { position: absolute; bottom: 56px; width: 30px; height: 11px; transform: translateX(-50%); color: #9fc9bd; opacity: 0; pointer-events: none; z-index: 6; }
 .cue svg { display: block; width: 100%; height: 100%; }
 .cue.show { opacity: 0.55; }
 
@@ -570,7 +593,7 @@ button { font: inherit; color: inherit; }
 .card-line {
   position: absolute;
   left: 50%;
-  bottom: 92px;
+  bottom: 112px; /* above the toast, which is just above the plaque rail */
   transform: translateX(-50%);
   max-width: 94%;
   padding: 6px 16px;

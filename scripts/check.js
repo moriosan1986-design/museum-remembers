@@ -15,10 +15,10 @@ import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
-import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey } from '../src/camera.js';
+import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK } from '../src/camera.js';
 import { art, manifestFiles, roomSrc } from '../data/art-manifest.js';
 import { cardArt, howtoHtml, HOWTO_RULES } from '../src/screens.js';
-import { setLang } from '../src/i18n.js';
+import { setLang, getLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
 import * as audio from '../src/audio.js';
@@ -1166,7 +1166,7 @@ const roomOf = (id) => rooms.find((r) => r.id === id);
   check('art exhibit: no game pedestal normally', !hasPed(html('iguanodon')) && !hasPed(exhibitHtml(base(exOf('elasmosaurus')))));
   check('art exhibit showing the old silhouette: game pedestal under it', art.old.includes('trex') || (hasPed(html('trex')) && html('trex').includes('<svg')));
   run(night, AT.absent + 5, 'triassic');
-  check('art exhibit that left: game pedestal + plaque stay, figure hidden', night.engine.stageOf('trex-upright') === 'absent' && hasPed(html('trex')) && html('trex').includes('class="plaque"') && html('trex').includes('figure gone'));
+  check('art exhibit that left: game pedestal + plaque stay, figure hidden', night.engine.stageOf('trex-upright') === 'absent' && hasPed(html('trex')) && sceneHtml(view()).includes('class="rail-plaque" data-ex="trex"') && html('trex').includes('figure gone'));
   check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('mosasaurus')))) && !hasPed(exhibitHtml(base(exOf('pteranodon')))));
   const vanish = anomalies.find((a) => a.effect.type === 'vanish' && art.now.includes(a.exhibit));
   if (vanish) check(`vanish (${vanish.id}) is not "left its pedestal": no game pedestal`, !hasPed(exhibitHtml(viewState(roomOf(vanish.room), [vanish]).items.find((i) => i.ex.id === vanish.exhibit))));
@@ -1201,6 +1201,7 @@ section('layout');
   // How much of each item's clickable area is not under something drawn in front of it
   const clickable = (items) => {
     const lay = items.map((it, i) => ({ it, i, l: exhibitLayout(it) }));
+    const rail = railLayout(items);
     return lay.map((a) => {
       const { hit } = a.l;
       const front = lay.filter((b) => b !== a && (b.l.z > a.l.z || (b.l.z === a.l.z && b.i > a.i)));
@@ -1210,8 +1211,8 @@ section('layout');
         for (let y = hit.y0 + 2.5; y < hit.y1; y += 5) {
           all++;
           const p = { x0: x, x1: x + 0.01, y0: y, y1: y + 0.01 };
-          // plaques are on the top layer: any other plaque covers, models only from in front
-          if (!front.some((b) => meets(p, b.l.hit)) && !lay.some((b) => b !== a && meets(p, b.l.plaque))) free++;
+          // plaques are on the top layer: any plaque covers, models only from in front
+          if (!front.some((b) => meets(p, b.l.hit)) && !lay.some((b) => b !== a && b.l.plaque && meets(p, b.l.plaque)) && !rail.some((q) => meets(p, q))) free++;
         }
       }
       return { id: a.it.ex.id + (a.it.copy ? ' copy' : ''), share: all ? free / all : 0 };
@@ -1222,17 +1223,20 @@ section('layout');
       const items = viewState(room, st.defs, st.absent || []).items;
       for (const it of items) {
         const l = exhibitLayout(it);
-        if (!inside(l.hit) || !inside(l.plaque) || l.figure.x0 < -0.5 || l.figure.x1 > FEED.w + 0.5) out.push(`${room.id} ${st.name}: ${it.ex.id}${it.copy ? ' copy' : ''}`);
+        if (!inside(l.hit) || l.figure.x0 < -0.5 || l.figure.x1 > FEED.w + 0.5) out.push(`${room.id} ${st.name}: ${it.ex.id}${it.copy ? ' copy' : ''}`);
       }
+      for (const p of railLayout(items)) if (!inside(p)) out.push(`${room.id} ${st.name}: plaque of ${p.it.ex.id}${p.it.copy ? ' copy' : ''}`);
       const min = st.name === 'normal' ? 0.45 : 0.25;
       for (const c of clickable(items)) if (c.share < min) covered.push(`${room.id} ${st.name}: ${c.id} ${Math.round(c.share * 100)}%`);
     }
-    const base = viewState(room, []).items.map((it) => ({ it, l: exhibitLayout(it) }));
-    for (let i = 0; i < base.length; i++)
-      for (let j = i + 1; j < base.length; j++) if (meets(base[i].l.plaque, base[j].l.plaque)) plaqueHits.push(`${base[i].it.ex.id} / ${base[j].it.ex.id}`);
-    // big: the exhibits fill the feed from at most 40 % down to the bottom (not just the lower half)
+    const baseItems = viewState(room, []).items;
+    const base = baseItems.map((it) => ({ it, l: exhibitLayout(it) }));
+    const baseRail = railLayout(baseItems);
+    for (let i = 0; i < baseRail.length; i++)
+      for (let j = i + 1; j < baseRail.length; j++) if (meets(baseRail[i], baseRail[j])) plaqueHits.push(`${baseRail[i].it.ex.id} / ${baseRail[j].it.ex.id}`);
+    // big: the exhibits (with their plaques) fill the feed from at most 40 % down to the bottom (not just the lower half)
     const tops = base.map((b) => b.l.hit.y0);
-    const bottoms = base.map((b) => b.l.plaque.y1);
+    const bottoms = baseRail.map((p) => p.y1);
     const span = (Math.max(...bottoms) - Math.min(...tops)) / FEED.h;
     check(`${room.id}: exhibits use 60 %+ of the feed height`, Math.min(...tops) <= FEED.h * 0.4 && span >= 0.58, `top ${Math.round(Math.min(...tops))}px, span ${Math.round(span * 100)}%`);
     // depth: further back = higher up and darker
@@ -1250,16 +1254,147 @@ section('layout');
   // plaques are never hidden behind a model in front: one top layer for all of them
   const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
   const rule = (sel) => ((css.match(new RegExp(`(^|\\n)${sel.replace(/\./g, '\\.')} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
-  check('plaques on a top layer above every model', /z-index:\s*400/.test(rule('.plaque')) && /position:\s*relative/.test(rule('.plaque')));
+  check('plaques on a top layer above every model', /z-index:\s*400/.test(rule('.rail')) && /position:\s*absolute/.test(rule('.rail')) && /z-index:\s*400/.test(rule('.plaque')));
   check('exhibits make no stacking context of their own', !/transform|z-index/.test(rule('.exhibit')) && /z-index:\s*var\(--z/.test(rule('.figure')));
   check('exhibit html: centred by margin, depth in --z', /margin-left:-\d+(\.\d+)?%/.test(exhibitHtml(viewState(cre, []).items[0])) && /--z:\d+/.test(exhibitHtml(viewState(cre, []).items[0])));
   const big = ['trex', 'apatosaurus', 'diplodocus', 'brachiosaurus'].map((id) => exOf(id).w);
   const small = ['eoraptor', 'coelophysis', 'velociraptor', 'oviraptor'].map((id) => exOf(id).w);
   check('sauropods and T. rex are bigger than the small ones', Math.min(...big) > Math.max(...small), `${big} vs ${small}`);
-  const hung = allExhibits.filter((e) => e.hang).map((e) => exhibitLayout({ ex: e, dx: 0, dy: 0, labelKey: e.nameKey }));
+  const hung = allExhibits.filter((e) => e.hang).map((e) => exhibitLayout({ ex: e, dx: 0, dy: 0, labelKey: e.nameKey, old: false, absent: false }));
   check('hung models are in the upper part of the feed', hung.every((l) => l.hit.y0 < FEED.h * 0.5));
   for (const ex of allExhibits.filter((e) => art.now.includes(e.id)))
     check(`${ex.id}: foot / head set for its picture`, typeof ex.foot === 'number' && typeof ex.head === 'number' && ex.foot + ex.head < 0.9);
+}
+
+// ---------- plaque rail: every plaque on one band at the bottom, apart from the exhibits and each other ----------
+section('plaque rail');
+{
+  const meets = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  // does the segment (x1,y1)-(x2,y2) pass through the box? (sampled finely; lines are 1 px)
+  const crosses = (s, b) => {
+    for (let k = 0; k <= 200; k++) {
+      const x = s.x1 + ((s.x2 - s.x1) * k) / 200;
+      const y = s.y1 + ((s.y2 - s.y1) * k) / 200;
+      if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1) return true;
+    }
+    return false;
+  };
+  const gap = RAIL.gap * FEED.w;
+  const label = (p) => `${p.it.ex.id}${p.it.copy ? ' copy' : ''}`;
+  const guard = nightConfig(LAST_NIGHT).fixtures.map((f) => ({ room: f.room, ex: f.exhibit }));
+  const langWas = getLang();
+  const bad = { body: [], apart: [], frame: [], order: [], count: [], wall: [], above: [], still: [], dupNext: [] };
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const room of rooms.filter((r) => !r.corridor)) {
+      const mine = anomalies.filter((a) => a.room === room.id && a.exhibit);
+      const dups = mine.filter((a) => a.effect.type === 'duplicate');
+      const labels = mine.filter((a) => a.effect.type === 'label');
+      // the longest rewritten text per exhibit, and every duplicate, all at once
+      const longest = Object.values(
+        labels.reduce((acc, a) => {
+          const cur = acc[a.exhibit];
+          if (!cur || String(dict[lang][a.effect.labelKey]).length > String(dict[lang][cur.effect.labelKey]).length) acc[a.exhibit] = a;
+          return acc;
+        }, {}),
+      );
+      const states = [
+        { name: 'normal', defs: [] },
+        ...mine.map((a) => ({ name: a.id, defs: [a] })),
+        { name: 'all duplicates + longest plaques', defs: [...dups, ...longest.filter((l) => !dups.some((d) => d.exhibit === l.exhibit))] },
+        ...room.exhibits.map((e) => ({ name: `${e.id} absent`, defs: [], absent: [e.id] })),
+      ];
+      const extra = guard.filter((g) => g.room === room.id).map((g) => g.ex);
+      const normalAt = {};
+      for (const withGuard of extra.length ? [false, true] : [false]) {
+        for (const st of states) {
+          const tag = `${lang} ${room.id} ${st.name}${withGuard ? ' (night 5)' : ''}`;
+          const items = viewState(room, st.defs, st.absent || [], withGuard ? extra : []).items;
+          const lays = items.map((it) => ({ it, l: exhibitLayout(it) }));
+          const rail = railLayout(items);
+          const onRail = items.filter((it) => it.ex.kind !== 'plaque');
+          if (rail.length !== onRail.length) bad.count.push(`${tag}: ${rail.length} plaques for ${onRail.length}`);
+          for (const p of rail) {
+            for (const { it, l } of lays) if (meets(p, l.body)) bad.body.push(`${tag}: plaque of ${label(p)} on ${it.ex.id}${it.copy ? ' copy' : ''}`);
+            if (p.x0 < 0 || p.x1 > FEED.w || p.y0 < RAIL_TOP || p.y1 > FEED.h) bad.frame.push(`${tag}: ${label(p)}`);
+          }
+          const byX = [...rail].sort((a, b) => a.x0 - b.x0);
+          for (let i = 1; i < byX.length; i++) if (byX[i].x0 < byX[i - 1].x1 + gap - 1e-6) bad.apart.push(`${tag}: ${label(byX[i - 1])} / ${label(byX[i])}`);
+          // same order as the exhibits stand, left to right
+          for (let i = 1; i < byX.length; i++) if (byX[i].anchor.x < byX[i - 1].anchor.x - 1e-6) bad.order.push(`${tag}: ${label(byX[i - 1])} before ${label(byX[i])}`);
+          for (const { it, l } of lays) if (it.ex.kind !== 'plaque' && l.body.y1 > RAIL_TOP) bad.above.push(`${tag}: ${it.ex.id}`);
+          // the wall plaque: on no exhibit and no leader line
+          for (const { it, l } of lays.filter((x) => x.it.ex.kind === 'plaque')) {
+            for (const o of lays) if (o.it !== it && meets(l.plaque, o.l.body)) bad.wall.push(`${tag}: on ${o.it.ex.id}`);
+            for (const p of rail) if (crosses({ x1: (p.x0 + p.x1) / 2, y1: p.y0, x2: p.anchor.x, y2: p.anchor.y }, l.plaque)) bad.wall.push(`${tag}: line of ${label(p)}`);
+            for (const p of rail) if (meets(l.plaque, p)) bad.wall.push(`${tag}: on plaque of ${label(p)}`);
+          }
+          // a duplicate's plaque sits right next to its original's
+          for (const d of st.defs.filter((a) => a.effect.type === 'duplicate')) {
+            const ids = byX.map(label);
+            const a = ids.indexOf(d.exhibit);
+            const b = ids.indexOf(`${d.exhibit} copy`);
+            if (a < 0 || b < 0 || Math.abs(a - b) !== 1) bad.dupNext.push(`${tag}: ${ids.join(',')}`);
+          }
+          // a rewritten plaque keeps its place on the rail
+          const centre = (p) => Math.round(((p.x0 + p.x1) / 2) * 10) / 10;
+          if (st.name === 'normal' && !withGuard) for (const p of rail) normalAt[label(p)] = centre(p);
+          if (st.defs.length === 1 && st.defs[0].effect.type === 'label') {
+            const p = rail.find((q) => q.it.ex.id === st.defs[0].exhibit);
+            if (!p || centre(p) !== normalAt[label(p)] || p.it.labelKey !== st.defs[0].effect.labelKey) bad.still.push(`${tag}: ${p ? centre(p) : '-'} vs ${p ? normalAt[label(p)] : '-'}`);
+          }
+        }
+      }
+    }
+  }
+  setLang(langWas);
+  check('rail: no plaque on any exhibit (picture / silhouette / pedestal), en + ja, duplicated / rewritten / absent', bad.body.length === 0, bad.body.slice(0, 6).join(' | '));
+  check(`rail: plaques at least ${gap}px apart`, bad.apart.length === 0, bad.apart.slice(0, 6).join(' | '));
+  check('rail: plaques inside the feed, on the bottom band', bad.frame.length === 0, bad.frame.slice(0, 6).join(' | '));
+  check('rail: plaques in the order the exhibits stand', bad.order.length === 0, bad.order.slice(0, 6).join(' | '));
+  check('rail: one plaque per exhibit and per copy', bad.count.length === 0, bad.count.slice(0, 6).join(' | '));
+  check('rail: every exhibit ends above the rail', bad.above.length === 0, bad.above.slice(0, 6).join(' | '));
+  check('wall plaque: on no exhibit, plaque or leader line', bad.wall.length === 0, bad.wall.slice(0, 6).join(' | '));
+  check('rail: a duplicate plaque right next to its original', bad.dupNext.length === 0, bad.dupNext.slice(0, 6).join(' | '));
+  check('rail: a rewritten plaque stays where it was', bad.still.length === 0, bad.still.slice(0, 6).join(' | '));
+  {
+    // the case that started it: night 5 Cretaceous Hall with an extra Velociraptor
+    const items = viewState(cre, [anomalies.find((a) => a.id === 'raptor-dup')]).items;
+    const rail = railLayout(items);
+    const body = (id) => items.filter((it) => it.ex.id === id).map((it) => exhibitLayout(it).body);
+    const of = (id) => rail.filter((p) => p.it.ex.id === id);
+    const hits = [...of('iguanodon'), ...of('spinosaurus')].filter((p) => [...body('trex'), ...body('velociraptor')].some((b) => meets(p, b)));
+    check('Cretaceous Hall: Iguanodon / Spinosaurus plaques clear of T. rex and the Velociraptors', hits.length === 0 && rail.length === 6);
+    const two = of('velociraptor');
+    check('Cretaceous Hall: two Velociraptor plaques side by side, apart', two.length === 2 && (two[0].x1 + gap <= two[1].x0 + 1e-6 || two[1].x1 + gap <= two[0].x0 + 1e-6));
+  }
+  // drawing: the band, faint thin leader lines, readable text, plaques that take clicks
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  const rule = (sel) => ((css.match(new RegExp(`(^|\\n)${sel.replace(/\./g, '\\.')} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const num = (sel, prop) => Number(((rule(sel).match(new RegExp(`(^|[;\\s])${prop}:\\s*(-?[\\d.]+)`)) || [])[2]));
+  check('rail band is the bottom 7 % of the feed', /height:\s*7%/.test(rule('.rail-band')) && RAIL.h === 0.07 && Math.abs(RAIL_TOP - FEED.h * 0.93) < 1e-6);
+  check('rail plaque text 11 px or more, one line, height as laid out', num('.rail-plaque', 'font-size') >= 11 && /nowrap/.test(rule('.rail-plaque')) && num('.rail-plaque', 'height') === RAIL.plaqueH);
+  check('leader lines faint (30 %) and 1 px', num('.rail-lines line', 'opacity') === 0.3 && num('.rail-lines line', 'stroke-width') === 1);
+  check('rail inside the scene (camera colour / scanlines fall on it)', sceneHtml(viewState(cre, []).items).includes('class="rail"') && feedScene(cre, quietNight(1)).html.includes('class="rail"'));
+  const html = railHtml(viewState(cre, []).items);
+  check('rail: one leader line per plaque', (html.match(/<line /g) || []).length === 5 && (html.match(/class="rail-plaque"/g) || []).length === 5);
+  for (const ex of cre.exhibits) check(`rail: ${ex.id} plaque carries its exhibit id`, html.includes(`class="rail-plaque" data-ex="${ex.id}"`));
+  // a click on a plaque picks its exhibit, and reporting it fixes that exhibit's anomaly
+  const fake = (cls, ex) => {
+    const el = { dataset: { ex }, closest: (sel) => (sel.split(',').map((s) => s.trim()).includes(cls) ? el : null) };
+    return el;
+  };
+  const picked = pickedExhibit(fake('.rail-plaque', 'oviraptor'));
+  check('click on a rail plaque -> its exhibit', PICK.includes('.rail-plaque') && !!picked && picked.dataset.ex === 'oviraptor' && pickedExhibit(fake('.exhibit', 'trex')).dataset.ex === 'trex' && pickedExhibit(fake('.side', 'x')) === null);
+  const night = quietNight(41);
+  night.force('ovi-label');
+  check('report from the rewritten plaque -> fixed', night.report('cretaceous', picked.dataset.ex) === 'fixed');
+  check('the feed click uses pickedExhibit', /pickedExhibit\(e\.target\)/.test(readFileSync(join(ROOT, 'src/camera.js'), 'utf8')));
+  // lines at the bottom of the feed stay above the rail
+  const railPx = FEED.h * RAIL.h;
+  for (const sel of ['.toast', '.card-line', '.cue']) check(`${sel} above the plaque rail`, num(sel, 'bottom') >= railPx, String(num(sel, 'bottom')));
+  check('.osd-missing above the plaque rail', /bottom:\s*(\d+)px/.test(css.match(/\.osd-missing \{[^}]*\}/)[0]) && Number(css.match(/\.osd-missing \{[^}]*bottom:\s*(\d+)px/)[1]) >= railPx);
+  check('card line above the toast', num('.card-line', 'bottom') >= num('.toast', 'bottom') + 42);
 }
 
 // ---------- small fixes: unknown sound, icon ----------
