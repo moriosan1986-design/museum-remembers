@@ -1,0 +1,358 @@
+// npm test — node only, no dependencies.
+import { readdirSync, readFileSync, statSync } from 'node:fs';
+import { join, relative, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
+
+import { rooms } from '../data/rooms.js';
+import { anomalies } from '../data/anomalies.js';
+import { nights, nightConfig, NIGHT_SECONDS } from '../data/nights.js';
+import { dict } from '../src/i18n.js';
+import { shapes } from '../src/silhouettes.js';
+import { AnomalyEngine } from '../src/anomaly-engine.js';
+import { Night } from '../src/night.js';
+import { parseParams } from '../src/params.js';
+import { viewState, formatClock } from '../src/camera.js';
+import { createRng } from '../src/rng.js';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
+let failures = 0;
+let passes = 0;
+function check(name, cond, detail = '') {
+  if (cond) {
+    passes++;
+  } else {
+    failures++;
+    console.log(`FAIL  ${name}${detail ? `  -> ${detail}` : ''}`);
+  }
+}
+function section(name) {
+  console.log(`- ${name}`);
+}
+
+function walk(dir, out = []) {
+  for (const f of readdirSync(dir)) {
+    if (f === 'node_modules' || f.startsWith('.')) continue;
+    const p = join(dir, f);
+    if (statSync(p).isDirectory()) walk(p, out);
+    else out.push(p);
+  }
+  return out;
+}
+const files = walk(ROOT);
+const jsFiles = files.filter((f) => f.endsWith('.js'));
+
+// ---------- syntax ----------
+section('syntax');
+for (const f of jsFiles) {
+  const r = spawnSync(process.execPath, ['--check', f], { encoding: 'utf8' });
+  check(`syntax ${relative(ROOT, f)}`, r.status === 0, r.stderr.trim());
+}
+
+// ---------- no external requests ----------
+section('no external requests');
+const self = fileURLToPath(import.meta.url);
+for (const f of files.filter((f) => /\.(js|html|css)$/.test(f) && f !== self)) {
+  const src = readFileSync(f, 'utf8');
+  check(`no http(s) URL in ${relative(ROOT, f)}`, !/https?:\/\//i.test(src));
+}
+{
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  const refs = [...html.matchAll(/(?:src|href)="([^"]+)"/g)].map((m) => m[1]);
+  check('index.html references are relative', refs.every((r) => !r.startsWith('/') && !r.includes('//')), refs.join(', '));
+}
+
+// ---------- i18n ----------
+section('i18n');
+const en = Object.keys(dict.en);
+const ja = Object.keys(dict.ja);
+const missingJa = en.filter((k) => !(k in dict.ja));
+const missingEn = ja.filter((k) => !(k in dict.en));
+check('ja has every en key', missingJa.length === 0, missingJa.join(', '));
+check('en has every ja key', missingEn.length === 0, missingEn.join(', '));
+check('no empty strings', [...Object.values(dict.en), ...Object.values(dict.ja)].every((s) => typeof s === 'string' && s.length > 0));
+
+// ---------- data ----------
+section('data');
+check('6 rooms', rooms.length === 6);
+const roomIds = new Set();
+const exIds = new Set();
+for (const r of rooms) {
+  check(`room id unique ${r.id}`, !roomIds.has(r.id));
+  roomIds.add(r.id);
+  check(`room name key ${r.nameKey}`, r.nameKey in dict.en);
+  if (!r.corridor) check(`room ${r.id} has 3+ exhibits`, r.exhibits.length >= 3, String(r.exhibits.length));
+  for (const e of r.exhibits) {
+    check(`exhibit id unique ${e.id}`, !exIds.has(e.id));
+    exIds.add(e.id);
+    check(`exhibit ${e.id} name key`, e.nameKey in dict.en);
+    check(`exhibit ${e.id} now look`, e.look && e.look.now in shapes, e.look && e.look.now);
+    check(`exhibit ${e.id} old look`, e.look.old === null || e.look.old in shapes, e.look.old);
+    check(`exhibit ${e.id} position`, [e.x, e.y, e.w].every((v) => typeof v === 'number' && v >= 0 && v <= 100));
+  }
+}
+const anomalyIds = new Set();
+for (const a of anomalies) {
+  check(`anomaly id unique ${a.id}`, !anomalyIds.has(a.id));
+  anomalyIds.add(a.id);
+  const room = rooms.find((r) => r.id === a.room);
+  check(`anomaly ${a.id} room exists`, !!room, a.room);
+  check(`anomaly ${a.id} not in corridor`, !(room && room.corridor));
+  check(`anomaly ${a.id} kind`, a.kind === 'theory' || a.kind === 'plain', a.kind);
+  const type = a.effect && a.effect.type;
+  check(`anomaly ${a.id} effect type`, ['old', 'flip', 'vanish', 'duplicate', 'shift', 'label', 'dark'].includes(type), type);
+  if (type === 'dark') {
+    check(`anomaly ${a.id} dark has no exhibit`, a.exhibit === null);
+  } else {
+    const ex = room && room.exhibits.find((e) => e.id === a.exhibit);
+    check(`anomaly ${a.id} exhibit exists`, !!ex, a.exhibit);
+    if (type === 'old') check(`anomaly ${a.id} exhibit has an old look`, !!(ex && ex.look.old));
+  }
+  if (type === 'label') check(`anomaly ${a.id} label key`, a.effect.labelKey in dict.en, a.effect.labelKey);
+}
+const theory = anomalies.filter((a) => a.kind === 'theory');
+check('10 theory anomalies', theory.length === 10, String(theory.length));
+for (const id of ['trex-upright', 'iguanodon-horn', 'raptor-scaly', 'bronto-label', 'elasmo-head', 'diplo-sprawl', 'brachio-swamp', 'stego-flat', 'spino-upright', 'ovi-label'])
+  check(`theory ${id} defined`, theory.some((a) => a.id === id));
+for (const r of rooms.filter((r) => !r.corridor)) {
+  const n = anomalies.filter((a) => a.room === r.id && a.kind === 'plain').length;
+  check(`room ${r.id} has 3+ plain anomalies`, n >= 3, String(n));
+}
+check('night 1 defined', nights.some((n) => n.night === 1));
+const n1 = nightConfig(1);
+check('night 1 interval 25-35', n1.spawnMin === 25 && n1.spawnMax === 35);
+check('night 1 max 3 at once', n1.maxActive === 3);
+check('night 1 scripted trex-upright at 15s', n1.scripted[0].anomaly === 'trex-upright' && n1.scripted[0].at === 15);
+for (const s of n1.scripted) check(`scripted ${s.anomaly} exists`, anomalyIds.has(s.anomaly));
+check('NIGHT_SECONDS is 180', NIGHT_SECONDS === 180);
+check('nights 2+ fall back', nightConfig(4).night === 4 && nightConfig(4).scripted.length === 0);
+
+// ---------- anomaly engine (headless) ----------
+section('anomaly engine');
+const roomList = rooms.map((r) => r.id);
+
+// Simulates a player that switches cameras pseudo-randomly. Returns a log.
+function simulate(seed, { dt = 0.1, seconds = 180, config = n1, viewSeed = 7, fixEvery = 0 } = {}) {
+  const engine = new AnomalyEngine({ rooms, anomalies, config, seed });
+  const view = createRng(viewSeed);
+  let viewed = 'triassic';
+  let nextSwitch = 3;
+  const log = [];
+  const problems = [];
+  let maxActive = 0;
+  let fixTimer = 0;
+  for (let t = dt; t <= seconds + 1e-9; t += dt) {
+    if (t >= nextSwitch) {
+      viewed = view.pick(roomList);
+      nextSwitch = t + view.range(1, 8);
+    }
+    const evs = engine.update(t, viewed);
+    for (const ev of evs) {
+      log.push(`${t.toFixed(1)}:${ev.id}`);
+      if (ev.room === viewed) problems.push(`spawned ${ev.id} in watched room at ${t.toFixed(1)}`);
+    }
+    const ex = engine.active.filter((a) => a.def.exhibit !== null).map((a) => `${a.def.room}/${a.def.exhibit}`);
+    if (new Set(ex).size !== ex.length) problems.push(`overlap at ${t.toFixed(1)}: ${ex.join(',')}`);
+    maxActive = Math.max(maxActive, engine.active.length);
+    if (fixEvery) {
+      fixTimer += dt;
+      if (fixTimer >= fixEvery && engine.active.length) {
+        fixTimer = 0;
+        const a = engine.active[0].def;
+        engine.report(a.room, a.exhibit);
+      }
+    }
+  }
+  return { log, problems, maxActive };
+}
+
+let allProblems = [];
+let overLimit = 0;
+let totalSpawns = 0;
+for (let seed = 1; seed <= 60; seed++) {
+  for (const fixEvery of [0, 12, 40]) {
+    const r = simulate(seed, { viewSeed: seed * 3 + 1, fixEvery });
+    allProblems = allProblems.concat(r.problems);
+    if (r.maxActive > n1.maxActive) overLimit++;
+    totalSpawns += r.log.length;
+  }
+}
+check('never spawns in the watched room / never overlaps on an exhibit', allProblems.length === 0, allProblems.slice(0, 5).join(' | '));
+check('never exceeds the max at once', overLimit === 0, String(overLimit));
+check('anomalies do spawn', totalSpawns > 0);
+
+{
+  const a = simulate(12345, { fixEvery: 15 });
+  const b = simulate(12345, { fixEvery: 15 });
+  const c = simulate(54321, { fixEvery: 15 });
+  check('same seed -> same result', a.log.join() === b.log.join() && a.log.length > 0);
+  check('different seed -> different result', a.log.join() !== c.log.join());
+}
+{
+  // first anomaly is trex-upright at 15s (player on CAM 1)
+  const e = new AnomalyEngine({ rooms, anomalies, config: n1, seed: 99 });
+  let first = null;
+  for (let t = 0.1; t < 60 && !first; t += 0.1) {
+    const evs = e.update(t, 'triassic');
+    if (evs.length) first = { t, id: evs[0].id };
+  }
+  check('first anomaly is trex-upright at 15s', first && first.id === 'trex-upright' && Math.abs(first.t - 15) < 0.11, JSON.stringify(first));
+
+  // watching CAM 3 delays it until the player looks away, and nothing else comes first
+  const e2 = new AnomalyEngine({ rooms, anomalies, config: n1, seed: 99 });
+  let first2 = null;
+  for (let t = 0.1; t < 120 && !first2; t += 0.1) {
+    const evs = e2.update(t, t < 50 ? 'cretaceous' : 'triassic');
+    if (evs.length) first2 = { t, id: evs[0].id };
+  }
+  check('scripted anomaly waits while its room is watched', first2 && first2.id === 'trex-upright' && first2.t >= 50, JSON.stringify(first2));
+
+  // interval 25-35 s between spawns
+  const sim = simulate(7, { fixEvery: 5, viewSeed: 1 });
+  const times = sim.log.map((l) => Number(l.split(':')[0]));
+  const gaps = times.slice(1).map((v, i) => v - times[i]);
+  check('spawn gaps are within 25-35s', gaps.length > 0 && gaps.every((g) => g >= 25 - 0.11 && g <= 35 + 0.11), gaps.map((g) => g.toFixed(1)).join(','));
+}
+{
+  // report: right exhibit fixes, dark is fixed by any exhibit in the room
+  const e = new AnomalyEngine({ rooms, anomalies, config: n1, seed: 1 });
+  e.force('triassic-dark', 0);
+  e.force('coelo-flip', 0);
+  check('report fixes the exhibit anomaly first', e.report('triassic', 'coelophysis').id === 'coelo-flip');
+  check('report on any exhibit fixes the dark room', e.report('triassic', 'eoraptor').id === 'triassic-dark');
+  check('report without anomaly returns null', e.report('triassic', 'eoraptor') === null);
+  check('force respects exhibit overlap', e.force('trex-upright', 0) && e.force('trex-shift', 0) === null);
+}
+
+// ---------- night rules ----------
+section('night');
+function makeNight(seed = 1, cfg = n1) {
+  return new Night({ number: 1, config: cfg, rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS });
+}
+function fixAll(night) {
+  for (const d of night.active.slice()) night.report(d.room, d.exhibit);
+}
+for (const fast of [1, 10]) {
+  const night = makeNight(3);
+  const dt = (1 / 60) * fast;
+  let clearedAt = null;
+  while (night.state === 'playing' && night.t < 400) {
+    night.update(dt, 'corridor');
+    fixAll(night);
+    if (night.state === 'cleared') clearedAt = night.t;
+  }
+  check(`clears at 6:00 (fast ${fast})`, night.state === 'cleared' && Math.abs(clearedAt - NIGHT_SECONDS) < 1e-6, `${night.state} ${clearedAt}`);
+  check(`clock shows 06:00 at the end (fast ${fast})`, formatClock(night.clock) === '06:00', formatClock(night.clock));
+}
+{
+  const night = makeNight(3);
+  night.update(NIGHT_SECONDS / 2, 'corridor');
+  check('clock 03:00 at half time', formatClock(night.clock) === '03:00', formatClock(night.clock));
+}
+for (const fast of [1, 10]) {
+  // force 3 anomalies and leave them: fail after 20 s
+  const night = makeNight(5);
+  night.force('trex-upright');
+  night.force('coelo-flip');
+  night.force('ptera-vanish');
+  const dt = (1 / 60) * fast;
+  let failedAt = null;
+  while (night.state === 'playing' && night.t < 100) {
+    night.update(dt, 'corridor');
+    if (night.state === 'failed') failedAt = night.t;
+  }
+  check(`3 left for 20s -> fail (fast ${fast})`, night.state === 'failed' && Math.abs(failedAt - 20) < 0.3, `${night.state} ${failedAt}`);
+}
+{
+  // left alone from the start: fail happens, only after 3 anomalies have been out for 20s
+  const night = makeNight(8);
+  let threeSince = null;
+  let failedAt = null;
+  while (night.state === 'playing' && night.t < NIGHT_SECONDS + 1) {
+    night.update(0.05, 'corridor');
+    if (night.active.length >= 3 && threeSince === null) threeSince = night.t;
+    if (night.state === 'failed') failedAt = night.t;
+  }
+  check('unattended night fails 20s after 3 are out', failedAt !== null && Math.abs(failedAt - threeSince - 20) < 0.11, `${threeSince} ${failedAt}`);
+}
+{
+  // fixing one resets the 20 s
+  const night = makeNight(5);
+  night.force('trex-upright');
+  night.force('coelo-flip');
+  night.force('ptera-vanish');
+  night.update(15, 'corridor');
+  night.report('cretaceous', 'trex');
+  night.update(1, 'corridor');
+  night.force('trex-upright');
+  night.update(15, 'corridor');
+  check('fixing one resets the fail timer', night.state === 'playing', `${night.state} ${night.overload}`);
+}
+{
+  // wrong report: 5 s lock, time keeps going
+  const night = makeNight(2);
+  night.update(1, 'triassic');
+  const r = night.report('triassic', 'coelophysis');
+  check('wrong report -> none', r === 'none');
+  check('wrong report counted', night.falseReports === 1);
+  check('locked right after a wrong report', night.locked && night.report('triassic', 'eoraptor') === 'locked');
+  const t0 = night.t;
+  night.update(4.9, 'triassic');
+  check('still locked at 4.9s', night.locked);
+  night.update(0.2, 'triassic');
+  check('unlocked after 5s', !night.locked);
+  check('time runs while locked', night.t - t0 > 5);
+}
+{
+  // right report
+  const night = makeNight(2);
+  night.force('coelo-flip');
+  check('right report -> fixed', night.report('triassic', 'coelophysis') === 'fixed' && night.found === 1 && night.active.length === 0);
+}
+for (const fast of [1, 10]) {
+  // hint "CAM 3" 30 s after trex-upright if not fixed
+  const night = makeNight(4);
+  const dt = (1 / 60) * fast;
+  let hintAt = null;
+  let spawnAt = null;
+  while (night.t < 60 && night.state === 'playing') {
+    for (const ev of night.update(dt, 'triassic')) {
+      if (ev.type === 'spawn' && ev.id === 'trex-upright') spawnAt = night.t;
+      if (ev.type === 'hint') hintAt = night.t;
+    }
+  }
+  check(`hint CAM 3 30s after trex-upright (fast ${fast})`, spawnAt !== null && hintAt !== null && Math.abs(hintAt - spawnAt - 30) < 0.3 && night.hint.cam === 3, `${spawnAt} ${hintAt}`);
+}
+{
+  const night = makeNight(4);
+  while (night.t < 16) night.update(0.1, 'triassic');
+  night.report('cretaceous', 'trex');
+  let hinted = false;
+  while (night.t < 60) for (const ev of night.update(0.1, 'triassic')) if (ev.type === 'hint') hinted = true;
+  check('no hint if trex was already fixed', !hinted);
+}
+
+// ---------- view state / params ----------
+section('view / params');
+{
+  const cre = rooms.find((r) => r.id === 'cretaceous');
+  const defs = ['trex-upright', 'raptor-dup', 'iguanodon-flip', 'ovi-label'].map((id) => anomalies.find((a) => a.id === id));
+  const v = viewState(cre, defs);
+  const by = (id) => v.items.filter((i) => i.ex.id === id);
+  check('old look applied', by('trex')[0].old === true);
+  check('duplicate adds a copy', by('velociraptor').length === 2);
+  check('flip applied', by('iguanodon')[0].flip === true);
+  check('label swapped', by('oviraptor')[0].labelKey === 'label.eggThief');
+  check('no anomaly -> normal', by('spinosaurus')[0].old === false && by('spinosaurus')[0].labelKey === 'ex.spinosaurus');
+  check('dark room', viewState(cre, [anomalies.find((a) => a.id === 'cretaceous-dark')]).dark === true);
+}
+{
+  const p = parseParams('?night=2&fast=10&seed=42&anomaly=trex-upright&lang=ja&reset');
+  check('params parsed', p.night === 2 && p.fast === 10 && p.seed === 42 && p.anomaly === 'trex-upright' && p.lang === 'ja' && p.reset === true, JSON.stringify(p));
+  const d = parseParams('');
+  check('params defaults', d.night === null && d.fast === 1 && d.seed === null && d.anomaly === null && d.lang === null && d.reset === false, JSON.stringify(d));
+  check('bad params ignored', parseParams('?fast=abc&lang=fr&night=0').fast === 1 && parseParams('?lang=fr').lang === null);
+}
+
+console.log(`\n${passes} passed, ${failures} failed`);
+process.exit(failures ? 1 : 0);
