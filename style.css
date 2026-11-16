@@ -108,6 +108,13 @@ button { font: inherit; color: inherit; }
   overflow: hidden;
   background: #000;
   cursor: crosshair;
+  /* CCTV look of the real art (the files stay untouched). The whole scene also gets .scene's filter and .tint. */
+  --art-saturate: 0.7; /* x 0.7 of .scene -> about half the colour */
+  --art-dim: 0.66; /* brightness outside the spotlight */
+  --art-lit: 0.98; /* brightness where the spotlight falls */
+  --art-tone: sepia(0.22) hue-rotate(125deg); /* slight blue-green */
+  --spot-size: 44% 40%; /* lit area of each picture */
+  --spot-at: 55% 56%;
 }
 .scene { position: absolute; inset: 0; filter: brightness(0.85) contrast(1.1) saturate(0.7); }
 .wall { position: absolute; left: 0; right: 0; top: 0; height: 64%; }
@@ -115,8 +122,7 @@ button { font: inherit; color: inherit; }
 .trim { position: absolute; left: 0; right: 0; top: 64%; height: 4px; opacity: 0.6; }
 
 .exhibit {
-  position: absolute;
-  transform: translateX(-50%);
+  position: absolute; /* centred by an inline margin-left (no transform: plaques share one top layer) */
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -125,10 +131,32 @@ button { font: inherit; color: inherit; }
 }
 .exhibit.bone { color: #a9a796; }
 .exhibit:hover .figure { filter: brightness(1.25); }
-.figure { width: 100%; position: relative; z-index: 1; }
+.figure { width: 100%; position: relative; z-index: var(--z, 1); } /* nearer exhibits in front */
 .figure .sil, .figure .art { display: block; width: 100%; height: auto; }
+.figure .sil { filter: brightness(var(--shade, 1)); }
 .figure.flip { transform: scaleX(-1); }
 .figure.gone { visibility: hidden; }
+.room-bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
+
+/* real art: pedestal drawn in the picture; only the model itself (.hit), the plaque and a left-behind pedestal take clicks */
+.exhibit.art-ex { pointer-events: none; }
+.exhibit.art-ex .hit, .exhibit.art-ex .plaque, .exhibit.art-ex .pedestal { pointer-events: auto; }
+.exhibit.art-ex .figure { margin-bottom: calc(var(--foot, 0.06) * -100%); } /* plaque right under the drawn pedestal */
+.figure .art { filter: saturate(var(--art-saturate)) var(--art-tone) brightness(calc(var(--art-dim) * var(--shade, 1))); }
+.figure .art.lit {
+  position: absolute;
+  left: 0;
+  top: 0;
+  filter: saturate(var(--art-saturate)) var(--art-tone) brightness(calc(var(--art-lit) * var(--shade, 1)));
+  -webkit-mask-image: radial-gradient(ellipse var(--spot-size) at var(--spot-at), #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse var(--spot-size) at var(--spot-at), #000 35%, transparent 100%);
+}
+.figure .hit { position: absolute; left: 4%; right: 4%; top: calc(var(--head, 0.06) * 100%); bottom: calc(var(--foot, 0.06) * 100%); }
+.figure.gone .hit { visibility: visible; } /* a missing exhibit can still be reported where it stood */
+/* left its pedestal: an empty stand where the drawn one was */
+.exhibit.art-ex .pedestal { width: 54%; height: auto; aspect-ratio: 54 / 7; margin: -7% 0 0 10%; }
+.exhibit.hang.art-ex::before { display: none; } /* the rods are in the picture */
+.figure .art.blackened { filter: brightness(0); }
 .spot {
   position: absolute;
   left: -15%;
@@ -139,12 +167,16 @@ button { font: inherit; color: inherit; }
   pointer-events: none;
 }
 .pedestal {
+  position: relative;
+  z-index: var(--z, 1);
   width: 86%;
   height: 16px;
   background: linear-gradient(#2c3735, #151b1a);
   border-top: 1px solid #44524e;
 }
 .plaque {
+  position: relative;
+  z-index: 400; /* every plaque above every model */
   margin-top: 6px;
   padding: 3px 8px;
   max-width: 180%;
@@ -313,7 +345,7 @@ button { font: inherit; color: inherit; }
 /* No strong full-screen flashing anywhere below: brightness changes are slow fades. */
 .osd-missing { top: auto; bottom: 18px; left: 24px; font-size: 14px; color: #f0d68a; display: none; }
 .feed.missing .osd-missing { display: block; }
-.exhibit.shadow { color: #020303; z-index: 2; }
+.exhibit.shadow { color: #020303; z-index: 2; transform: translateX(-50%); }
 .exhibit.shadow .figure { filter: blur(0.6px); opacity: 0.94; }
 .exhibit.shadow:hover .figure { filter: blur(0.6px) drop-shadow(0 0 4px rgba(200, 240, 225, 0.35)); }
 .exhibit.shadow.far { left: 50%; bottom: 38%; width: 14%; }
@@ -400,6 +432,7 @@ button { font: inherit; color: inherit; }
   filter: drop-shadow(0 0 10px rgba(120, 200, 180, 0.22));
 }
 .fail-peek .sil, .fail-peek .art { display: block; width: 100%; height: auto; }
+.fail-peek .art.blackened { filter: brightness(0); }
 .fail-fx.peek .fail-peek { transform: translate(-50%, 35%); }
 .fail-black { transition: opacity var(--blackout, 400ms) ease-in; }
 .fail-fx.black .fail-black { opacity: 1; }
@@ -443,6 +476,10 @@ button { font: inherit; color: inherit; }
 .card-old { font-size: 18px; color: #f0d68a; }
 .card-label { font-size: 12px; color: #6f8a83; letter-spacing: 0.15em; text-transform: uppercase; margin-bottom: 2px; }
 .card-text { font-size: 16px; line-height: 1.55; color: #cfe3dc; }
+.card-head { display: flex; align-items: center; gap: 16px; }
+.card-title { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.card-art { display: flex; gap: 6px; flex: none; }
+.card-art img { width: 104px; height: 104px; object-fit: contain; background: #16201f; border: 1px solid #22312e; } /* no camera filter */
 .card.locked .card-name { color: #6f8a83; }
 .card.locked .card-text { color: #6f8a83; }
 

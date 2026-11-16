@@ -328,7 +328,10 @@ function report(exId) {
 // The answer to the unknown shape (night 5): either one goes to 6:00
 function choose(c) {
   if (!canControl()) return;
-  if (game.night.choose(c)) sound.onEvent({ type: 'cleared' });
+  if (game.night.choose(c)) {
+    audio.resetScene(); // the choice ends the unknown tone, then the dawn sounds
+    sound.onEvent({ type: 'cleared' });
+  }
 }
 
 function setPaused(p) {
@@ -377,10 +380,12 @@ function frame(now) {
       if (ev.type === 'unknown') {
         monitor.closePopup();
         monitor.hideTip();
+        sound.onUnknown(); // the unknown shape's tone (every other sound fades out)
       }
+      if (ev.type === 'cleared' && night.unknown) audio.resetScene(); // dawn ends the tone
     }
     noteSeen(events);
-    sound.onEvents(events);
+    sound.onEvents(events.filter((ev) => ev.type !== 'unknown')); // already started above
     sound.update(dt, night, viewed);
   }
   monitor.update(night, game.cam, now);

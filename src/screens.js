@@ -2,6 +2,8 @@
 
 import { t, LANGS, getLang } from './i18n.js';
 import { cardText } from '../data/archive.js';
+import { rooms } from '../data/rooms.js';
+import { art, hasNow, hasOld, exhibitSrc } from '../data/art-manifest.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -39,13 +41,25 @@ function soundRowHtml(on) {
   return `<div class="title-row"><span class="row-label">${esc(t('settings.sound'))}</span>${btns}</div>`;
 }
 
+// Pictures on a card, without the camera colours: the exhibit now, and its old look when that picture exists
+export function cardArt(card, m = art) {
+  const ex = rooms.flatMap((r) => r.exhibits).find((e) => e.nameKey === card.exhibitKey);
+  if (!ex || !hasNow(ex.id, m)) return [];
+  return [exhibitSrc(ex.id), ...(hasOld(ex.id, m) ? [exhibitSrc(ex.id, 'old')] : [])];
+}
+
 // One archive card, full text
 export function cardHtml(card) {
   const c = cardText(card, getLang());
+  const pics = cardArt(card);
   return (
     `<div class="card">` +
+    `<div class="card-head"><div class="card-title">` +
     `<div class="card-name">${esc(t(card.exhibitKey))}</div>` +
     `<div class="card-old">${esc(c.old)}</div>` +
+    `</div>` +
+    (pics.length ? `<div class="card-art">${pics.map((src) => `<img src="${esc(src)}" alt="" draggable="false">`).join('')}</div>` : '') +
+    `</div>` +
     `<div class="card-sec"><div class="card-label">${esc(t('card.when'))}</div><div class="card-text">${esc(c.when)}</div></div>` +
     `<div class="card-sec"><div class="card-label">${esc(t('card.why'))}</div><div class="card-text">${esc(c.why)}</div></div>` +
     `</div>`
