@@ -136,9 +136,20 @@ for (const s of n1.scripted) check(`scripted ${s.anomaly} exists`, anomalyIds.ha
 check('NIGHT_SECONDS is 120', NIGHT_SECONDS === 120);
 check('nights past the story fall back', nightConfig(6).night === 6 && nightConfig(6).scripted.length === 0 && nightConfig(6).finale === null);
 check(
-  'night 1 stage seconds 45 / 20 / 15 / 8, plain 60',
-  n1.absentAfter === 45 && n1.corridorAfter === 20 && n1.doorAfter === 15 && n1.failAfter === 8 && n1.plainMissAfter === 60,
+  'night 1 stage seconds 25 / 12 / 10 / 6, plain 35',
+  n1.absentAfter === 25 && n1.corridorAfter === 12 && n1.doorAfter === 10 && n1.failAfter === 6 && n1.plainMissAfter === 35,
 );
+{
+  // the threat-timing memo: shorter stages for the 120 s night, plain anomalies missed after 35 s on every night
+  const want = '25/12/10/6 22/11/9/6 20/10/8/5 18/9/7/5 16/8/7/5';
+  const got = nights.map((n) => `${n.absentAfter}/${n.corridorAfter}/${n.doorAfter}/${n.failAfter}`).join(' ');
+  check('stage seconds per night (threat-timing table)', got === want, got);
+  check('plain missed after 35 s on every night', nights.every((n) => n.plainMissAfter === 35), nights.map((n) => n.plainMissAfter).join());
+  for (const n of nights) {
+    const total = n.absentAfter + n.corridorAfter + n.doorAfter + n.failAfter;
+    check(`night ${n.night}: anomaly -> failed takes at most half the night`, total <= NIGHT_SECONDS / 2, `${total}s of ${NIGHT_SECONDS}s`);
+  }
+}
 check('night 1 has no noise / NO SIGNAL', n1.noise === null && n1.signalLoss === null);
 check('night 2 has noise, no NO SIGNAL', !!nightConfig(2).noise && nightConfig(2).signalLoss === null);
 check('night 3 has noise and NO SIGNAL', !!nightConfig(3).noise && !!nightConfig(3).signalLoss);
@@ -268,6 +279,13 @@ function makeNight(seed = 1, cfg = n1, nightSeconds = NIGHT_SECONDS) {
 // Night 1 rules without spawns of its own (only forced anomalies), long night
 const quiet = { ...n1, scripted: [], spawnMin: 1e6, spawnMax: 1e6 };
 const quietNight = (seed = 1, cfg = quiet) => makeNight(seed, cfg, 1e5);
+// Night 1 stage times from data/nights.js, counted from the anomaly: when each stage starts
+const AT = {
+  absent: n1.absentAfter,
+  corridor: n1.absentAfter + n1.corridorAfter,
+  door: n1.absentAfter + n1.corridorAfter + n1.doorAfter,
+  failed: n1.absentAfter + n1.corridorAfter + n1.doorAfter + n1.failAfter,
+};
 // Run for `seconds` looking at `view`, in frames of fast-forward `fast`. Returns events.
 function run(night, seconds, view, fast = 1) {
   const dt = (1 / 60) * fast;
@@ -302,25 +320,28 @@ for (const fast of [1, 10]) {
 section('threat');
 const stageSteps = ['absent', 'corridor', 'door', 'failed'];
 for (const fast of [1, 10]) {
-  // anomaly -> absent (45) -> corridor (+20) -> door (+15) -> failed (+8), never looking at CAM 6
+  // anomaly -> absent -> corridor -> door -> failed at the night 1 seconds, never looking at CAM 6
   const night = quietNight(5);
   night.force('trex-upright');
   const evs = run(night, 200, 'triassic', fast).filter((e) => stageSteps.includes(e.type));
   const order = evs.map((e) => e.type).join('>');
   check(`stages in order (fast ${fast})`, order === stageSteps.join('>'), order);
   const at = Object.fromEntries(evs.map((e) => [e.type, e.t]));
-  const want = { absent: 45, corridor: 65, door: 80, failed: 88 };
+  const want = AT;
   for (const k of stageSteps)
     check(`${k} at ${want[k]}s (fast ${fast})`, at[k] !== undefined && Math.abs(at[k] - want[k]) < 0.3, String(at[k]));
   check(`failed by trex-upright (fast ${fast})`, night.state === 'failed' && night.breach && night.breach.id === 'trex-upright');
 }
 for (const fast of [1, 10]) {
-  // a real night 1 left alone: trex-upright (8s) comes down and the night is lost at 8 + 88 s
+  // a real night 1 left alone: trex-upright (8s) comes down and the night is lost at 8 + 53 s (about a minute)
   const night = makeNight(5);
   const evs = run(night, NIGHT_SECONDS, 'triassic', fast);
   const mine = evs.filter((e) => e.id === 'trex-upright' && ['spawn', 'absent', 'corridor', 'door', 'failed'].includes(e.type));
   check(`night 1 left alone: trex comes all the way (fast ${fast})`, mine.map((e) => e.type).join('>') === 'spawn>absent>corridor>door>failed', mine.map((e) => e.type).join('>'));
-  check(`night 1 left alone: lost at ~96s (fast ${fast})`, night.state === 'failed' && Math.abs(night.t - 96) < 0.3, String(night.t));
+  const lostAt = n1.scripted[0].at + AT.failed;
+  check(`night 1 left alone: lost at ~${lostAt}s (fast ${fast})`, night.state === 'failed' && Math.abs(night.t - lostAt) < 0.3 && lostAt <= 65, String(night.t));
+  const hint = evs.find((e) => e.type === 'hint');
+  check(`night 1: the hint comes before the exhibit leaves (fast ${fast})`, !!hint && hint.t < n1.scripted[0].at + n1.absentAfter, hint ? String(hint.t) : 'no hint');
   const tips = evs.filter((e) => e.type === 'tip');
   check(`night 1: corridor tip once, at the first absent (fast ${fast})`, tips.length === 1 && tips[0].key === 'tip.absent' && tips[0].key in dict.ja);
 }
@@ -341,24 +362,24 @@ for (const fast of [1, 10]) {
   // CAM 6 on screen: corridor / door timers stop, and the change waits for the switch
   const night = quietNight(6);
   night.force('trex-upright');
-  run(night, 66, 'triassic', fast);
-  check(`in the corridor after 66s (fast ${fast})`, night.engine.stageOf('trex-upright') === 'corridor');
+  run(night, AT.corridor + 1, 'triassic', fast);
+  check(`in the corridor after ${AT.corridor + 1}s (fast ${fast})`, night.engine.stageOf('trex-upright') === 'corridor');
   const age = night.engine.threat().age;
   const seen = run(night, 120, 'corridor', fast);
   check(`watching CAM 6: no move for 120s (fast ${fast})`, night.engine.stageOf('trex-upright') === 'corridor' && night.state === 'playing' && seen.every((e) => e.type !== 'door'));
   check(`watching CAM 6: corridor time frozen (fast ${fast})`, Math.abs(night.engine.threat().age - age) < 1e-9);
-  run(night, 15, 'triassic', fast);
-  check(`looked away 15s -> at the door (fast ${fast})`, night.engine.stageOf('trex-upright') === 'door');
+  run(night, n1.doorAfter, 'triassic', fast);
+  check(`looked away ${n1.doorAfter}s -> at the door (fast ${fast})`, night.engine.stageOf('trex-upright') === 'door');
   run(night, 120, 'corridor', fast);
   check(`watching CAM 6: door time frozen (fast ${fast})`, night.state === 'playing' && night.engine.stageOf('trex-upright') === 'door');
-  run(night, 8.3, 'triassic', fast);
-  check(`looked away 8s at the door -> failed (fast ${fast})`, night.state === 'failed');
+  run(night, n1.failAfter + 0.3, 'triassic', fast);
+  check(`looked away ${n1.failAfter}s at the door -> failed (fast ${fast})`, night.state === 'failed');
 }
 {
   // watching CAM 6 does not stop the other rooms; the step into the corridor waits until you look away
   const night = quietNight(6);
   night.force('trex-upright');
-  run(night, 46, 'corridor');
+  run(night, AT.absent + 1, 'corridor');
   check('other rooms keep going while CAM 6 is watched', night.engine.stageOf('trex-upright') === 'absent');
   run(night, 60, 'corridor');
   check('does not appear in the corridor while CAM 6 is watched', night.engine.stageOf('trex-upright') === 'absent');
@@ -380,7 +401,7 @@ for (const stage of ['corridor', 'door']) {
   // report the shadow -> back on its pedestal as it was
   const night = quietNight(7);
   night.force('trex-upright');
-  run(night, stage === 'corridor' ? 66 : 81, 'triassic');
+  run(night, (stage === 'corridor' ? AT.corridor : AT.door) + 1, 'triassic');
   check(`${stage}: reached`, night.engine.stageOf('trex-upright') === stage);
   check(`${stage}: pedestal is empty`, trexView(night).gone === true && trexView(night).absent === true);
   const r = night.report('corridor', SHADOW);
@@ -394,7 +415,7 @@ for (const stage of ['corridor', 'door']) {
 {
   const night = quietNight(7);
   night.force('trex-upright');
-  run(night, 50, 'triassic');
+  run(night, AT.absent + 5, 'triassic');
   const r = night.report('cretaceous', 'trex');
   check('absent: reporting the pedestal does not bring it back', r === 'absent' && night.engine.stageOf('trex-upright') === 'absent', r);
   check('absent: no lock, not a false report', !night.locked && night.falseReports === 0);
@@ -402,19 +423,20 @@ for (const stage of ['corridor', 'door']) {
   check('shadow report with nothing in the corridor -> none', night2.report('corridor', SHADOW) === 'none');
 }
 {
-  // plain anomalies never leave; after 60 s they count as missed and fade
+  // plain anomalies never leave; after plainMissAfter s they count as missed and fade
+  const miss = n1.plainMissAfter;
   let bad = [];
   for (const def of anomalies.filter((a) => a.kind === 'plain')) {
     const night = quietNight(9);
     night.force(def.id);
-    const evs = run(night, 59.8, 'corridor');
+    const evs = run(night, miss - 0.2, 'corridor');
     const before = night.engine.stageOf(def.id);
     evs.push(...run(night, 0.5, 'corridor'));
     if (evs.some((e) => ['absent', 'corridor', 'door', 'failed'].includes(e.type))) bad.push(`${def.id} came down`);
-    if (before !== 'anomaly') bad.push(`${def.id} gone before 60s`);
-    if (night.engine.isActive(def.id) || night.engine.missed !== 1) bad.push(`${def.id} not missed at 60s`);
+    if (before !== 'anomaly') bad.push(`${def.id} gone before ${miss}s`);
+    if (night.engine.isActive(def.id) || night.engine.missed !== 1) bad.push(`${def.id} not missed at ${miss}s`);
   }
-  check('plain: never absent, missed at 60s', bad.length === 0, bad.slice(0, 5).join(', '));
+  check(`plain: never absent, missed at ${miss}s`, bad.length === 0, bad.slice(0, 5).join(', '));
   const night = quietNight(9);
   night.force('coelo-flip');
   run(night, 80, 'triassic');
@@ -423,7 +445,7 @@ for (const stage of ['corridor', 'door']) {
     const n = quietNight(9);
     n.force('coelo-flip');
     n.force('raptor-dup');
-    run(n, 61, 'corridor');
+    run(n, miss + 1, 'corridor');
     return n.missed === 2 && n.active.length === 0;
   })());
 }
@@ -432,7 +454,7 @@ for (const stage of ['corridor', 'door']) {
   const night = quietNight(11);
   night.force('trex-upright');
   night.force('diplo-sprawl');
-  run(night, 70, 'preplab');
+  run(night, AT.corridor + 1, 'preplab');
   const stages = ['trex-upright', 'diplo-sprawl'].map((id) => night.engine.stageOf(id)).sort().join(',');
   check('second one waits as absent', stages === 'absent,corridor', stages);
   run(night, 5, 'preplab');
@@ -464,7 +486,7 @@ section('camera trouble');
   // NO SIGNAL: that room counts as not watched
   const night = quietNight(12);
   night.force('trex-upright');
-  run(night, 66, 'triassic');
+  run(night, AT.corridor + 1, 'triassic');
   night.forceSignalLoss('corridor', 6);
   check('NO SIGNAL: CAM 6 is not watched', night.effectiveView('corridor') === null && night.isSignalLost('corridor'));
   const age = night.engine.threat().age;
@@ -490,7 +512,7 @@ section('camera trouble');
   const c = quietNight(12);
   c.force('trex-upright');
   c.forceSignalLoss('cretaceous', 1e4);
-  run(c, 46, 'cretaceous');
+  run(c, AT.absent + 1, 'cretaceous');
   check('NO SIGNAL: the exhibit can leave meanwhile', c.engine.stageOf('trex-upright') === 'absent');
 }
 for (const n of [1, 2, 3]) {
@@ -573,7 +595,7 @@ for (const fast of [1, 10]) {
   let spawnAt = null;
   let hintWhileAbsent = false;
   let hintTip = null;
-  while (night.t < 70 && night.state === 'playing') {
+  while (night.t < n1.scripted[0].at + AT.absent + 5 && night.state === 'playing') {
     for (const ev of night.update(dt, 'triassic')) {
       if (ev.type === 'spawn' && ev.id === 'trex-upright') spawnAt = night.t;
       if (ev.type === 'hint') {
@@ -728,35 +750,37 @@ function runSound(night, d, seconds, view) {
   d.onEvent(night.force('trex-upright'));
   const creak = rec.calls.find((c) => c.name === 'playCreak');
   check('spawn -> playCreak with the room pan', !!creak && creak.args[0] === audio.panForRoom('cretaceous', rooms), JSON.stringify(creak));
-  runSound(night, d, 46, 'triassic');
+  runSound(night, d, AT.absent + 1, 'triassic');
   const drag = rec.calls.filter((c) => c.name === 'playDrag');
   check('absent -> playDrag once', drag.length === 1 && drag[0].args[0] === audio.panForRoom('cretaceous', rooms), String(drag.length));
   check('no footsteps before the corridor', !rec.names().includes('playFootstep'));
-  runSound(night, d, 20, 'triassic'); // into the corridor at 65 s
+  runSound(night, d, n1.corridorAfter, 'triassic'); // 1 s into the corridor
   const stepsFar = rec.calls.filter((c) => c.name === 'playFootstep');
   check('corridor, CAM 6 not watched -> footsteps', stepsFar.length >= 1 && stepsFar.every((c) => c.args[0] === false), String(stepsFar.length));
   const before = stepsFar.length;
   runSound(night, d, 10, 'corridor');
   check('watching CAM 6 -> footsteps stop', rec.calls.filter((c) => c.name === 'playFootstep').length === before);
-  // at the door after 14 s; 3 s more so the first near step always falls inside (step jitter is random)
-  runSound(night, d, 17, 'triassic');
+  // at the door after doorAfter - 1 s; 3 s more so the first near step always falls inside (step jitter is random)
+  runSound(night, d, n1.doorAfter + 2, 'triassic');
   const near = rec.calls.filter((c) => c.name === 'playFootstep' && c.args[0] === true).length;
   check('at the door -> nearer footsteps', near >= 1, String(near));
   const nearGaps = [];
   {
     // closer steps come more often
+    const farWin = n1.doorAfter - 1;
+    const nearWin = n1.failAfter - 1;
     const r2 = directed();
     const n2 = quietNight(5);
     n2.force('trex-upright');
-    runSound(n2, r2.d, 65.5, 'triassic');
+    runSound(n2, r2.d, AT.corridor + 0.5, 'triassic');
     const c0 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length;
-    runSound(n2, r2.d, 10, 'triassic');
-    const far10 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length - c0;
-    runSound(n2, r2.d, 5, 'triassic');
+    runSound(n2, r2.d, farWin, 'triassic');
+    const far = r2.rec.calls.filter((c) => c.name === 'playFootstep').length - c0;
+    runSound(n2, r2.d, 1, 'triassic'); // 0.5 s into the door
     const c1 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length;
-    runSound(n2, r2.d, 6, 'triassic');
-    const near6 = r2.rec.calls.filter((c) => c.name === 'playFootstep').length - c1;
-    nearGaps.push(10 / far10, 6 / near6);
+    runSound(n2, r2.d, nearWin, 'triassic');
+    const nearN = r2.rec.calls.filter((c) => c.name === 'playFootstep').length - c1;
+    nearGaps.push(farWin / far, nearWin / nearN);
   }
   check('footsteps closer together at the door', nearGaps[1] < nearGaps[0], nearGaps.map((g) => g.toFixed(2)).join(' vs '));
   runSound(night, d, 10, 'triassic');
@@ -863,11 +887,11 @@ section('five nights');
   }
   // the table of the design memo
   const want = [
-    [1, 15, 22, 3, 0.5, 45],
-    [2, 13, 20, 3, 0.5, 40],
-    [3, 11, 17, 4, 0.5, 35],
-    [4, 10, 15, 4, 0.6, 30],
-    [5, 9, 14, 5, 0.6, 28],
+    [1, 15, 22, 3, 0.5, 25],
+    [2, 13, 20, 3, 0.5, 22],
+    [3, 11, 17, 4, 0.5, 20],
+    [4, 10, 15, 4, 0.6, 18],
+    [5, 9, 14, 5, 0.6, 16],
   ];
   for (const [no, a, b, max, ratio, absent] of want) {
     const n = nightConfig(no);
@@ -1003,11 +1027,11 @@ section('archive');
   check('theory fix -> card id', night.fixedTheory.join() === 'trex-upright');
   const n2 = quietNight(3);
   n2.force('diplo-sprawl');
-  run(n2, 66, 'triassic');
+  run(n2, AT.corridor + 1, 'triassic');
   check('sent back from the corridor -> card id', n2.report('corridor', SHADOW) === 'repelled' && n2.fixedTheory.join() === 'diplo-sprawl');
   // night 1 always gives the trex card to a player who follows the hint
   const n1n = makeNight(8);
-  while (n1n.t < 46) n1n.update(0.25, 'triassic');
+  while (n1n.t < n1.scripted[0].at + n1.scripted[0].hintAfter + 2) n1n.update(0.25, 'triassic');
   check('night 1: trex is there to fix by the hint', n1n.hint && n1n.hint.cam === 3 && n1n.report('cretaceous', 'trex') === 'fixed' && n1n.fixedTheory[0] === 'trex-upright');
 }
 
@@ -1141,7 +1165,7 @@ const roomOf = (id) => rooms.find((r) => r.id === id);
   const hasPed = (h) => h.includes('class="pedestal"');
   check('art exhibit: no game pedestal normally', !hasPed(html('iguanodon')) && !hasPed(exhibitHtml(base(exOf('elasmosaurus')))));
   check('art exhibit showing the old silhouette: game pedestal under it', art.old.includes('trex') || (hasPed(html('trex')) && html('trex').includes('<svg')));
-  run(night, 50, 'triassic');
+  run(night, AT.absent + 5, 'triassic');
   check('art exhibit that left: game pedestal + plaque stay, figure hidden', night.engine.stageOf('trex-upright') === 'absent' && hasPed(html('trex')) && html('trex').includes('class="plaque"') && html('trex').includes('figure gone'));
   check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('mosasaurus')))) && !hasPed(exhibitHtml(base(exOf('pteranodon')))));
   const vanish = anomalies.find((a) => a.effect.type === 'vanish' && art.now.includes(a.exhibit));
@@ -1385,7 +1409,7 @@ section('pacing / clarity');
   }
   check('night is 120 s and clears at 6:00', night.state === 'cleared' && Math.abs(night.t - 120) < 1e-6 && formatClock(night.clock) === '06:00', `${night.state} ${night.t}`);
   check('night 5 unknown shape at 110 s (5:30)', Math.abs((nightConfig(5).finale.hour / 6) * NIGHT_SECONDS - 110) < 1e-9 && makeNight(1, nightConfig(5)).finaleAt === 110);
-  check('stage seconds / max at once unchanged', nights.map((n) => `${n.maxActive}/${n.absentAfter}/${n.corridorAfter}/${n.doorAfter}/${n.failAfter}`).join(' ') === '3/45/20/15/8 3/40/20/15/8 4/35/20/15/8 4/30/20/15/8 5/28/20/15/8');
+  check('max at once unchanged', nights.map((n) => n.maxActive).join(' ') === '3 3 4 4 5');
 }
 {
   // the kinds: six, no shift, night by night
@@ -1547,7 +1571,7 @@ section('pacing / clarity');
     // an exhibit that left its pedestal is on it in the photo
     const night = quietNight(32);
     night.force('trex-upright');
-    run(night, 50, 'triassic');
+    run(night, AT.absent + 5, 'triassic');
     const live = feedScene(cre, night);
     const photo = feedScene(cre, night, { archive: true });
     check('left its pedestal: live feed empty, photo complete', night.engine.stageOf('trex-upright') === 'absent' && live.missing && live.html.includes('figure gone') && !photo.missing && photo.html === normal(cre, quietNight(1)));
@@ -1583,7 +1607,7 @@ section('pacing / clarity');
     const b = quietNight(35);
     b.force('trex-upright');
     b.startArchive('triassic');
-    run(b, 46, 'triassic');
+    run(b, AT.absent + 1, 'triassic');
     check('photo held: an exhibit elsewhere still comes down', b.engine.stageOf('trex-upright') === 'absent');
   }
   {
@@ -1629,7 +1653,7 @@ section('pacing / clarity');
   check('missed text', dict.ja['hud.missed'] === '見逃し：CAM {n}（{type}）' && dict.en['hud.missed'].includes('{n}') && dict.en['hud.missed'].includes('{type}'));
   const night = quietNight(40);
   night.force('ptera-vanish');
-  const ev = run(night, 61, 'corridor').find((e) => e.type === 'missed');
+  const ev = run(night, n1.plainMissAfter + 1, 'corridor').find((e) => e.type === 'missed');
   check('missed event tells the room and anomaly (for the warning)', !!ev && ev.room === 'seasky' && ev.id === 'ptera-vanish');
   const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
   check('main.js: fixed -> explain line after the sweep, before the card', /showLine\(t\(explainKey\(game\.night\.lastDef\)\), 2000, SWEEP_MS\);\s*openCards\(\)/.test(main));
