@@ -39,22 +39,40 @@ export class Night {
     this.signalLoss = null; // { room, left }
     this.signalAt = config.signalLoss ? this.fxRng.range(config.signalLoss.everyMin, config.signalLoss.everyMax) : Infinity;
     this.viewed = null; // room the player was looking at last tick
-    this.archiveRoom = null; // room whose daytime record photo is on screen (held), or null
-    this.archiveSeconds = 0; // game seconds the daytime record photo was on screen this night (duty record)
+    this.archiveRoom = null; // room whose daytime record photo is on screen, or null
+    this.archiveLeft = 0; // game seconds the photo on screen still stays
+    this.photoUses = Math.max(0, Number(config.photoUses) || 0); // uses of the photo per night
+    this.photoSeconds = Math.max(0, Number(config.photoSeconds) || 0); // seconds one use stays on screen
+    this.archiveUses = 0; // uses of the photo this night (duty record)
   }
 
-  // ---------- daytime record photo (held: shows the room as it should be) ----------
+  // ---------- daytime record photo (one press: the room as it should be, for photoSeconds) ----------
+  // photoUses per night. A use is spent as it starts; it ends by itself after photoSeconds, or at once when
+  // the camera changes or fails (the use is not given back). There is no way to stop it early.
   // While it is on screen the clock and the other rooms go on, the room still counts as watched
   // (the player keeps passing it as the viewed room), and reports are refused.
-  // Not on the corridor camera, not while that camera has NO SIGNAL, not while locked.
+  // Not on the corridor camera, not while that camera has NO SIGNAL, not while locked; then nothing is spent.
   canArchive(roomId) {
     const room = this.rooms.find((r) => r.id === roomId);
     return this.state === 'playing' && !!room && !room.corridor && !this.isSignalLost(roomId) && !this.locked;
   }
 
+  get photosLeft() {
+    return Math.max(0, this.photoUses - this.archiveUses);
+  }
+
+  // Share of the photo's time still left, 1 (just pressed) .. 0, or 0 when none is on screen
+  get archiveShare() {
+    if (this.archiveRoom === null || this.photoSeconds <= 0) return 0;
+    return Math.max(0, Math.min(1, this.archiveLeft / this.photoSeconds));
+  }
+
+  // Returns true if a photo started (one use spent). Pressing again while one is on screen does nothing.
   startArchive(roomId) {
-    if (!this.canArchive(roomId)) return false;
+    if (this.archiveRoom !== null || this.photosLeft <= 0 || this.photoSeconds <= 0 || !this.canArchive(roomId)) return false;
+    this.archiveUses++;
     this.archiveRoom = roomId;
+    this.archiveLeft = this.photoSeconds;
     return true;
   }
 
@@ -62,6 +80,7 @@ export class Night {
   stopArchive() {
     const was = this.archiveRoom !== null;
     this.archiveRoom = null;
+    this.archiveLeft = 0;
     return was;
   }
 
@@ -80,7 +99,7 @@ export class Night {
 
   // This night's numbers for the duty record (storage.recordClear)
   get duty() {
-    return { found: this.found, missed: this.missed, falseReports: this.falseReports, archiveSeconds: this.archiveSeconds };
+    return { found: this.found, missed: this.missed, falseReports: this.falseReports, archiveUses: this.archiveUses };
   }
 
   get locked() {
@@ -211,12 +230,14 @@ export class Night {
 
   tick(dt, viewedRoom, events) {
     this.t += dt;
-    // the photo belongs to the room on screen; it goes away when that changes or the camera fails
-    if (this.archiveRoom !== null && (this.archiveRoom !== viewedRoom || !this.canArchive(this.archiveRoom))) {
-      this.archiveRoom = null;
-      events.push({ type: 'archiveEnd' });
+    // the photo belongs to the room on screen; it goes away when its time is up, the room changes or the camera fails
+    if (this.archiveRoom !== null) {
+      this.archiveLeft = Math.max(0, this.archiveLeft - dt);
+      if (this.archiveLeft <= 1e-9 || this.archiveRoom !== viewedRoom || !this.canArchive(this.archiveRoom)) {
+        this.stopArchive();
+        events.push({ type: 'archiveEnd' });
+      }
     }
-    if (this.archiveRoom !== null) this.archiveSeconds += dt;
     if (this.lock > 0) {
       this.lock = Math.max(0, this.lock - dt);
       if (this.lock === 0) events.push({ type: 'unlock' });

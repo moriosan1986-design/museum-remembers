@@ -16,6 +16,8 @@
 //   failAfter           : seconds at the door until the night is lost (does not run while CAM 6 is watched)
 //   plainMissAfter      : seconds a 'plain' anomaly stays before it counts as missed and fades
 //   falseReportLock     : seconds the cameras are locked after a wrong report
+//   photoUses           : how many times the daytime record photo can be used this night (back to it each night / retry)
+//   photoSeconds        : seconds one use of the photo stays on screen, then the live feed comes back
 //   absentTip           : true -> explain the corridor the first time an exhibit leaves (once per night)
 //   noise               : null, or { everyMin, everyMax, durMin, durMax } seconds: picture noise on the watched camera
 //   signalLoss          : null, or { everyMin, everyMax, durMin, durMax } seconds: one camera shows NO SIGNAL
@@ -52,6 +54,8 @@ const night1 = {
   failAfter: 6,
   plainMissAfter: 35,
   falseReportLock: 5,
+  photoUses: 3,
+  photoSeconds: 3,
   absentTip: true,
   noise: null,
   signalLoss: null,
