@@ -6,6 +6,7 @@ const DEFAULTS = {
   lang: null, // 'en' | 'ja' | null (= follow the browser)
   sound: null, // 'on' | 'off' | null (= not chosen yet)
   clearedNight: 0, // highest night cleared
+  reduceScare: false, // true -> the failure shows only the blackout and the text (no face at the camera)
 };
 
 export function load() {

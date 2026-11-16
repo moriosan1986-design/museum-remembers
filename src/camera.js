@@ -2,6 +2,8 @@
 
 import { t } from './i18n.js';
 import { silhouetteSvg } from './silhouettes.js';
+import { SHADOW } from './anomaly-engine.js';
+import { shadowArtHtml } from './threat-art.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
@@ -10,17 +12,20 @@ const pad = (n) => String(n).padStart(2, '0');
 export const formatClock = ({ h, m }) => `${pad(h)}:${pad(m)}`;
 
 // How the room looks with these active anomalies -> per-exhibit view state
-export function viewState(room, activeDefs) {
+// absentIds: exhibits that left their pedestal (pedestal and plaque stay, figure gone)
+export function viewState(room, activeDefs, absentIds = []) {
   const dark = activeDefs.some((d) => d.effect.type === 'dark');
   const items = [];
   for (const ex of room.exhibits) {
-    const def = activeDefs.find((d) => d.exhibit === ex.id);
+    const absent = absentIds.includes(ex.id);
+    const def = absent ? null : activeDefs.find((d) => d.exhibit === ex.id);
     const fx = def ? def.effect : { type: 'none' };
     const base = {
       ex,
       old: fx.type === 'old',
       flip: fx.type === 'flip',
-      gone: fx.type === 'vanish',
+      gone: fx.type === 'vanish' || absent,
+      absent,
       dx: fx.type === 'shift' ? fx.dx || 0 : 0,
       dy: fx.type === 'shift' ? fx.dy || 0 : 0,
       labelKey: fx.type === 'label' ? fx.labelKey : ex.nameKey,
@@ -28,7 +33,15 @@ export function viewState(room, activeDefs) {
     items.push(base);
     if (fx.type === 'duplicate') items.push({ ...base, dx: fx.dx || 10, copy: true });
   }
-  return { dark, items };
+  return { dark, items, missing: absentIds.length > 0 };
+}
+
+// Where the figure stands on the corridor camera: far end (corridor) or filling the frame (door)
+export function shadowState(threat, findExhibit) {
+  if (!threat) return null;
+  const ex = findExhibit(threat.def.room, threat.def.exhibit);
+  if (!ex) return null;
+  return { ex, near: threat.stage === 'door' };
 }
 
 function artHtml(ex, old) {
@@ -62,10 +75,16 @@ function corridorHtml() {
   );
 }
 
+// The figure in the corridor. Reported like an exhibit (data-ex = SHADOW).
+function shadowHtml(sh) {
+  return `<div class="exhibit shadow ${sh.near ? 'near' : 'far'}" data-ex="${esc(SHADOW)}"><div class="figure">${shadowArtHtml(sh.ex)}</div></div>`;
+}
+
 export class Monitor {
   constructor(root, { rooms, onSelectCam, onStep, onReport, onPause }) {
     this.root = root;
     this.rooms = rooms;
+    this.corridorCam = rooms.findIndex((r) => r.corridor);
     this.cb = { onSelectCam, onStep, onReport, onPause };
     this.lastKey = '';
     this.holdUntil = 0;
@@ -74,17 +93,26 @@ export class Monitor {
     this.build();
   }
 
+  findExhibit(roomId, exhibitId) {
+    const room = this.rooms.find((r) => r.id === roomId);
+    return room ? room.exhibits.find((e) => e.id === exhibitId) || null : null;
+  }
+
   build() {
     this.root.innerHTML =
       `<div class="feed" id="feed">` +
       `<div class="scene"></div>` +
       `<div class="darkness"></div><div class="tint"></div><div class="scanlines"></div><div class="vignette"></div>` +
+      `<div class="noise-fx"></div>` +
       `<div class="osd osd-cam"></div>` +
+      `<div class="osd osd-missing"></div>` +
       `<div class="osd osd-rec"><span class="rec-dot"></span><span class="rec-text">REC</span> <span class="rec-time"></span></div>` +
+      `<div class="nosignal-fx"><div class="nosignal-text"></div></div>` +
       `<div class="sweep"></div>` +
       `<div class="verify"><div class="verify-text"></div></div>` +
       `<div class="popup hidden"><div class="popup-q"></div><div class="popup-btns"><button class="btn small" data-act="yes"></button><button class="btn small ghost" data-act="no"></button></div></div>` +
       `<div class="toast"></div>` +
+      `<div class="tip hidden"></div>` +
       `</div>` +
       `<aside class="side">` +
       `<div class="clock"></div><div class="night-label"></div>` +
@@ -104,6 +132,8 @@ export class Monitor {
     this.popup = q('.popup');
     this.toastEl = q('.toast');
     this.sweepEl = q('.sweep');
+    this.tipEl = q('.tip');
+    this.missingEl = q('.osd-missing');
     this.hud = {
       cam: q('.osd-cam'),
       recTime: q('.rec-time'),
@@ -121,6 +151,10 @@ export class Monitor {
       b.addEventListener('click', () => this.cb.onStep(Number(b.dataset.step))),
     );
     q('.pause-btn').addEventListener('click', () => this.cb.onPause());
+    this.tipEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.hideTip();
+    });
 
     this.feed.addEventListener('click', (e) => {
       const btn = e.target.closest('.popup button');
@@ -132,7 +166,8 @@ export class Monitor {
       }
       if (e.target.closest('.popup')) return;
       const ex = e.target.closest('.exhibit');
-      if (ex && !this.feed.classList.contains('locked')) this.openPopup(ex);
+      const blocked = this.feed.classList.contains('locked') || this.feed.classList.contains('nosignal');
+      if (ex && !blocked) this.openPopup(ex);
       else this.closePopup();
     });
   }
@@ -151,18 +186,34 @@ export class Monitor {
     this.popup.querySelector('[data-act="yes"]').textContent = t('report.yes');
     this.popup.querySelector('[data-act="no"]').textContent = t('report.no');
     this.hud.verify.textContent = t('report.verifying');
+    this.root.querySelector('.nosignal-text').textContent = t('osd.noSignal');
+    this.missingEl.textContent = t('osd.missing');
     this.lastKey = '';
   }
 
   reset() {
     this.closePopup();
+    this.hideTip();
     this.lastKey = '';
     this.holdUntil = 0;
     this.toastEl.classList.remove('show');
     this.sweepEl.classList.remove('run');
-    this.feed.classList.remove('locked');
+    this.feed.classList.remove('locked', 'noise', 'nosignal', 'missing', 'dark');
     this._hudCache = {};
     this.applyText();
+  }
+
+  // One-time explanation on the feed. Click to close, or it goes away by itself.
+  showTip(text, ms = 7000) {
+    this.tipEl.textContent = text;
+    this.tipEl.classList.remove('hidden');
+    clearTimeout(this._tipTimer);
+    this._tipTimer = setTimeout(() => this.hideTip(), ms);
+  }
+
+  hideTip() {
+    clearTimeout(this._tipTimer);
+    this.tipEl.classList.add('hidden');
   }
 
   openPopup(exEl) {
@@ -198,17 +249,23 @@ export class Monitor {
     this.holdUntil = now + 300; // change the picture while the line passes
   }
 
-  renderScene(room, activeDefs) {
-    const { dark, items } = viewState(room, activeDefs);
+  renderScene(room, night) {
+    const engine = night.engine;
+    const { dark, items, missing } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id));
     const th = room.theme;
     let html =
       `<div class="wall" style="background:linear-gradient(${th.wall}, ${th.floor})"></div>` +
       `<div class="floor" style="background:linear-gradient(${th.floor}, #050707)"></div>` +
       `<div class="trim" style="background:${th.accent}"></div>`;
-    if (room.corridor) html += corridorHtml();
+    if (room.corridor) {
+      html += corridorHtml();
+      const sh = shadowState(night.threat, (r, e) => this.findExhibit(r, e));
+      if (sh) html += shadowHtml(sh);
+    }
     html += items.map(exhibitHtml).join('');
     this.scene.innerHTML = html;
     this.feed.classList.toggle('dark', dark);
+    this.feed.classList.toggle('missing', missing);
   }
 
   // Called every frame
@@ -218,7 +275,7 @@ export class Monitor {
     if (key !== this.lastKey && now >= this.holdUntil) {
       if (camIndex !== Number(this.lastKey.split(':')[0])) this.closePopup();
       this.lastKey = key;
-      this.renderScene(room, night.engine.activeIn(room.id));
+      this.renderScene(room, night);
     }
 
     const c = this._hudCache || (this._hudCache = {});
@@ -235,11 +292,18 @@ export class Monitor {
     set('night', t('hud.night', { n: night.number }));
     set('reported', t('hud.reported', { n: night.found }));
 
+    const threat = night.threat;
+    const absentRooms = night.engine.absentRooms();
+    const absentCams = this.rooms.map((r, i) => (absentRooms.includes(r.id) ? i : -1)).filter((i) => i >= 0);
+    const corridorNo = this.corridorCam + 1;
     let warn = '';
     let warnCls = '';
-    if (night.overloaded) {
-      warn = t('hud.overload', { s: Math.ceil(night.overloadLeft) });
+    if (threat) {
+      warn = t(threat.stage === 'door' ? 'hud.door' : 'hud.corridor', { n: corridorNo });
       warnCls = 'alert';
+    } else if (absentCams.length) {
+      warn = t('hud.absent', { n: absentCams.map((i) => i + 1).join(', ') });
+      warnCls = 'hint';
     } else if (night.hint) {
       warn = t('hud.hint', { n: night.hint.cam });
       warnCls = 'hint';
@@ -253,13 +317,30 @@ export class Monitor {
     }
 
     const hintCam = night.hint ? night.hint.cam - 1 : -1;
-    const sel = `${camIndex}:${hintCam}`;
+    const threatCam = threat ? this.corridorCam : -1;
+    const lostCam = night.signalLoss ? this.rooms.findIndex((r) => r.id === night.signalLoss.room) : -1;
+    const sel = `${camIndex}:${hintCam}:${threatCam}:${lostCam}:${absentCams.join(',')}`;
     if (c.sel !== sel) {
       c.sel = sel;
       this.root.querySelectorAll('.cam-btn').forEach((b, i) => {
         b.classList.toggle('active', i === camIndex);
         b.classList.toggle('hinted', i === hintCam);
+        b.classList.toggle('absent', absentCams.includes(i) && i !== threatCam);
+        b.classList.toggle('threat', i === threatCam);
+        b.classList.toggle('lost', i === lostCam);
       });
+    }
+
+    const noise = night.noise > 0;
+    if (c.noise !== noise) {
+      c.noise = noise;
+      this.feed.classList.toggle('noise', noise);
+    }
+    const lost = night.isSignalLost(room.id);
+    if (c.lost !== lost) {
+      c.lost = lost;
+      this.feed.classList.toggle('nosignal', lost);
+      if (lost) this.closePopup();
     }
 
     const locked = night.locked;

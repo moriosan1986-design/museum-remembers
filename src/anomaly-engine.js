@@ -1,13 +1,30 @@
-// Anomaly engine: decides when / where anomalies appear. No DOM, runs headless (scripts/check.js).
+// Anomaly engine: decides when / where anomalies appear and how unreported ones come down
+// from their pedestal. No DOM, runs headless (scripts/check.js).
 //
 // Rules
 //  - never spawns in the room the player is looking at
 //  - never two anomalies on the same exhibit, never two of the same id
-//  - at most config.maxActive at once
+//  - at most config.maxActive at once (every stage counts)
 //  - interval spawnMin..spawnMax seconds from the previous spawn, seeded random
 //  - scripted anomalies (config.scripted) come first, at their time (or as soon as the room is not watched)
+//
+// Stages (seconds are night settings, data/nights.js)
+//  'anomaly'  : the exhibit looks different. Reporting the exhibit fixes it.
+//  'absent'   : after absentAfter s. The exhibit is gone from its pedestal; reporting the pedestal does nothing.
+//  'corridor' : corridorAfter s later. Its old self stands at the far end of the corridor camera.
+//  'door'     : doorAfter s later. It fills the corridor camera. Last chance.
+//  fail       : failAfter s later -> { type: 'fail' } event.
+//  In 'corridor' / 'door' the shadow can be reported (SHADOW) -> the exhibit goes back as it was.
+//  Only 'theory' anomalies come down. 'plain' ones stay, and after plainMissAfter s count as missed and fade.
+//  Nothing changes in the room being watched: a stage change waits until the player looks away,
+//  and corridor / door timers do not run while the corridor camera is watched.
+//  Only one exhibit can be in the corridor (corridor or door) at a time; the next one waits as absent.
 
 import { createRng } from './rng.js';
+
+export const SHADOW = '@shadow'; // exhibit id used to report the figure in the corridor
+
+const THREAT = ['corridor', 'door'];
 
 export class AnomalyEngine {
   constructor({ rooms, anomalies, config, seed }) {
@@ -15,11 +32,15 @@ export class AnomalyEngine {
     this.defs = anomalies;
     this.config = config;
     this.rng = createRng(seed);
-    this.active = []; // [{ def, at }]
+    this.active = []; // [{ def, at, stage, age }]
     this.used = new Set();
     this.scripted = (config.scripted || []).map((s) => ({ ...s, done: false }));
     this.nextAt = this.scripted.length ? Infinity : this.interval(0);
     this.version = 0;
+    this.lastT = 0;
+    this.missed = 0; // plain anomalies that faded unreported
+    const corridor = rooms.find((r) => r.corridor);
+    this.corridorId = corridor ? corridor.id : null;
   }
 
   interval(from) {
@@ -28,6 +49,15 @@ export class AnomalyEngine {
 
   isActive(id) {
     return this.active.some((a) => a.def.id === id);
+  }
+
+  entry(id) {
+    return this.active.find((a) => a.def.id === id) || null;
+  }
+
+  stageOf(id) {
+    const e = this.entry(id);
+    return e ? e.stage : null;
   }
 
   exhibitBusy(roomId, exhibitId) {
@@ -41,12 +71,36 @@ export class AnomalyEngine {
     return true;
   }
 
+  stalks(def) {
+    return def.kind === 'theory' && def.exhibit !== null;
+  }
+
+  // Anomalies still visible as a change in this room (stage 'anomaly')
   activeIn(roomId) {
-    return this.active.filter((a) => a.def.room === roomId).map((a) => a.def);
+    return this.active.filter((a) => a.def.room === roomId && a.stage === 'anomaly').map((a) => a.def);
+  }
+
+  // Exhibit ids in this room whose exhibit has left its pedestal
+  absentIn(roomId) {
+    return this.active.filter((a) => a.def.room === roomId && a.stage !== 'anomaly').map((a) => a.def.exhibit);
+  }
+
+  // Room ids with at least one exhibit gone
+  absentRooms() {
+    return [...new Set(this.active.filter((a) => a.stage !== 'anomaly').map((a) => a.def.room))];
+  }
+
+  isAbsent(roomId, exhibitId) {
+    return this.active.some((a) => a.def.room === roomId && a.def.exhibit === exhibitId && a.stage !== 'anomaly');
+  }
+
+  // The one in the corridor ({ def, stage, age }) or null
+  threat() {
+    return this.active.find((a) => THREAT.includes(a.stage)) || null;
   }
 
   add(def, t) {
-    this.active.push({ def, at: t });
+    this.active.push({ def, at: t, stage: 'anomaly', age: 0 });
     this.used.add(def.id);
     this.version++;
     return { type: 'spawn', id: def.id, room: def.room, exhibit: def.exhibit, at: t };
@@ -70,9 +124,59 @@ export class AnomalyEngine {
     return this.rng.pick(fresh.length ? fresh : pool);
   }
 
-  // t: seconds since the night started. Returns events.
+  // Move entry to the next stage. Carries the overshoot of this step only (keeps timing exact
+  // at any step size, but a held change does not skip the next stage).
+  advance(a, stage, limit, dt) {
+    a.age = Math.min(Math.max(0, a.age - limit), dt);
+    a.stage = stage;
+    this.version++;
+  }
+
+  // Stage timers. viewedRoom: the room the player actually sees (null = none)
+  progress(dt, viewedRoom, events) {
+    const c = this.config;
+    const watchingCorridor = this.corridorId !== null && viewedRoom === this.corridorId;
+    for (const a of this.active.slice()) {
+      const { def } = a;
+      if (a.stage === 'anomaly') {
+        a.age += dt;
+        if (def.room === viewedRoom) continue; // never changes on screen
+        if (!this.stalks(def)) {
+          if (a.age >= c.plainMissAfter - 1e-9) {
+            this.active.splice(this.active.indexOf(a), 1);
+            this.missed++;
+            this.version++;
+            events.push({ type: 'missed', id: def.id, room: def.room });
+          }
+        } else if (a.age >= c.absentAfter - 1e-9) {
+          this.advance(a, 'absent', c.absentAfter, dt);
+          events.push({ type: 'absent', id: def.id, room: def.room, exhibit: def.exhibit });
+        }
+      } else if (a.stage === 'absent') {
+        a.age += dt;
+        if (a.age >= c.corridorAfter - 1e-9 && !watchingCorridor && !this.threat()) {
+          this.advance(a, 'corridor', c.corridorAfter, dt);
+          events.push({ type: 'corridor', id: def.id, room: def.room });
+        }
+      } else if (!watchingCorridor) {
+        a.age += dt;
+        if (a.stage === 'corridor' && a.age >= c.doorAfter - 1e-9) {
+          this.advance(a, 'door', c.doorAfter, dt);
+          events.push({ type: 'door', id: def.id, room: def.room });
+        } else if (a.stage === 'door' && a.age >= c.failAfter - 1e-9) {
+          events.push({ type: 'fail', id: def.id, room: def.room, exhibit: def.exhibit });
+        }
+      }
+    }
+  }
+
+  // t: seconds since the night started. viewedRoom: room on screen (null = none). Returns events.
   update(t, viewedRoom) {
     const events = [];
+    const dt = Math.max(0, t - this.lastT);
+    this.lastT = t;
+    this.progress(dt, viewedRoom, events);
+
     let pendingScript = false;
     for (const s of this.scripted) {
       if (s.done) continue;
@@ -104,10 +208,16 @@ export class AnomalyEngine {
     return events;
   }
 
-  // Fix the anomaly on this exhibit (or the room-wide one). Returns the fixed def or null.
+  // Report an exhibit (or SHADOW in the corridor). Fixes the anomaly on this exhibit, else the
+  // room-wide one; SHADOW sends the corridor figure back to its pedestal. Returns the def or null.
   report(roomId, exhibitId) {
-    let idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === exhibitId);
-    if (idx < 0) idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === null);
+    let idx = -1;
+    if (exhibitId === SHADOW) {
+      if (roomId === this.corridorId) idx = this.active.findIndex((a) => THREAT.includes(a.stage));
+    } else {
+      idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === exhibitId && a.stage === 'anomaly');
+      if (idx < 0) idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === null && a.stage === 'anomaly');
+    }
     if (idx < 0) return null;
     const [gone] = this.active.splice(idx, 1);
     this.version++;

@@ -9,7 +9,8 @@ import { parseParams } from './params.js';
 import { randomSeed } from './rng.js';
 import { Night } from './night.js';
 import { Monitor } from './camera.js';
-import { renderTitle, renderIntro, renderResult, renderPause } from './screens.js';
+import { renderTitle, renderIntro, renderResult, renderPause, playFail } from './screens.js';
+import { peekArtHtml } from './threat-art.js';
 
 const params = parseParams(window.location.search);
 if (params.reset) storage.clear();
@@ -26,6 +27,10 @@ const screens = {
   result: $('screen-result'),
 };
 const pauseEl = $('pause');
+// Failure sequence layer (over the monitor, under the pause overlay)
+const failEl = document.createElement('div');
+failEl.className = 'overlay fail-layer hidden';
+stage.insertBefore(failEl, pauseEl);
 
 const game = {
   screen: 'title',
@@ -36,7 +41,13 @@ const game = {
   last: 0,
   raf: 0,
   skipIntro: null,
+  cancelFail: null,
 };
+
+function setReduceScare(v) {
+  saved.reduceScare = !!v;
+  persist();
+}
 
 function persist() {
   storage.save(saved);
@@ -63,12 +74,18 @@ function show(name) {
 
 function goTitle() {
   stopLoop();
+  stopFail();
   setPaused(false);
   game.night = null;
   show('title');
   renderTitle(screens.title, {
     lang: getLang(),
     sound: saved.sound,
+    reduceScare: !!saved.reduceScare,
+    onReduceScare: (v) => {
+      setReduceScare(v);
+      goTitle();
+    },
     clearedNight: saved.clearedNight || 0,
     startNight: game.nightNo,
     onStart: () => startNight(game.nightNo),
@@ -88,6 +105,7 @@ function goTitle() {
 }
 
 function startNight(n) {
+  stopFail();
   game.nightNo = n;
   show('intro');
   game.skipIntro = renderIntro(screens.intro, n, () => {
@@ -114,13 +132,32 @@ function beginMonitor(n) {
   startLoop();
 }
 
+function stopFail() {
+  if (game.cancelFail) game.cancelFail();
+  game.cancelFail = null;
+}
+
 function finishNight() {
   stopLoop();
   const n = game.night;
   if (n.state === 'cleared') {
     saved.clearedNight = Math.max(saved.clearedNight || 0, n.number);
     persist();
+    showResult(n);
+    return;
   }
+  // Lost: lights out -> (face at the camera) -> blackout -> result
+  game.screen = 'failing'; // blocks input until the result shows
+  monitor.closePopup();
+  monitor.hideTip();
+  const ex = n.breach ? (rooms.find((r) => r.id === n.breach.room) || { exhibits: [] }).exhibits.find((e) => e.id === n.breach.exhibit) : null;
+  game.cancelFail = playFail(failEl, { artHtml: ex ? peekArtHtml(ex) : '', reduced: !!saved.reduceScare }, () => {
+    game.cancelFail = null;
+    showResult(n);
+  });
+}
+
+function showResult(n) {
   show('result');
   renderResult(
     screens.result,
@@ -151,9 +188,11 @@ function stepCam(d) {
 function report(exId) {
   if (!canControl()) return;
   const res = game.night.report(rooms[game.cam].id, exId);
-  if (res === 'fixed') {
+  if (res === 'fixed' || res === 'repelled') {
     monitor.sweep(performance.now());
-    monitor.toast(t('report.fixed'), 'ok');
+    monitor.toast(t(res === 'fixed' ? 'report.fixed' : 'report.repelled'), 'ok');
+  } else if (res === 'absent') {
+    monitor.toast(t('report.absent'), 'bad');
   } else if (res === 'none') {
     monitor.toast(t('report.none'), 'bad');
   }
@@ -164,10 +203,19 @@ function setPaused(p) {
   pauseEl.classList.toggle('hidden', !game.paused);
   if (game.paused) {
     monitor.closePopup();
-    renderPause(pauseEl, game.night ? game.night.seed : '-', {
-      onResume: () => setPaused(false),
-      onQuit: () => goTitle(),
-    });
+    renderPause(
+      pauseEl,
+      game.night ? game.night.seed : '-',
+      {
+        onResume: () => setPaused(false),
+        onQuit: () => goTitle(),
+        onReduceScare: (v) => {
+          setReduceScare(v);
+          setPaused(true);
+        },
+      },
+      !!saved.reduceScare,
+    );
   }
   game.last = performance.now();
 }
@@ -180,7 +228,9 @@ function frame(now) {
   const night = game.night;
   if (!night) return;
   if (!game.paused) {
-    night.update(dt * params.fast, rooms[game.cam].id);
+    for (const ev of night.update(dt * params.fast, rooms[game.cam].id)) {
+      if (ev.type === 'tip') monitor.showTip(t(ev.key));
+    }
   }
   monitor.update(night, game.cam, now);
   if (night.state !== 'playing') finishNight();

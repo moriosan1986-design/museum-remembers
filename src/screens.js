@@ -5,7 +5,19 @@ import { t, LANGS } from './i18n.js';
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-// opts: { lang, sound, clearedNight, startNight, onStart, onLang, onSound }
+// Settings row "Reduce jump scares: ON / OFF" (title and pause)
+function scareRowHtml(reduce) {
+  const btns = [true, false]
+    .map((v) => `<button class="btn small ${reduce === v ? 'selected' : 'ghost'}" data-scare="${v ? 'on' : 'off'}">${esc(t(v ? 'common.on' : 'common.off'))}</button>`)
+    .join('');
+  return `<div class="title-row"><span class="row-label wide">${esc(t('settings.reduceScare'))}</span>${btns}</div>`;
+}
+
+function bindScareRow(el, onReduceScare) {
+  el.querySelectorAll('[data-scare]').forEach((b) => b.addEventListener('click', () => onReduceScare(b.dataset.scare === 'on')));
+}
+
+// opts: { lang, sound, reduceScare, clearedNight, startNight, onStart, onLang, onSound, onReduceScare }
 export function renderTitle(el, opts) {
   const soundBtns = ['on', 'off']
     .map((s) => `<button class="btn ${opts.sound === s ? 'selected' : 'ghost'}" data-sound="${s}">${esc(t(`sound.${s}`))}</button>`)
@@ -25,9 +37,11 @@ export function renderTitle(el, opts) {
       : `<p class="title-prompt">${esc(t('title.soundPrompt'))}</p>`) +
     `<div class="title-row"><span class="row-label">${esc(t('title.sound'))}</span>${soundBtns}</div>` +
     `<div class="title-row"><span class="row-label">${esc(t('title.language'))}</span>${langBtns}</div>` +
+    scareRowHtml(!!opts.reduceScare) +
     `<div class="title-row"><button class="btn small ghost howto-btn">${esc(t('title.howto'))}</button>` +
     (opts.clearedNight > 0 ? `<span class="progress">${esc(t('title.progress', { n: opts.clearedNight }))}</span>` : '') +
     `</div>` +
+    `<p class="title-notice">${esc(t('title.scareNotice'))}</p>` +
     `<div class="howto hidden"><div class="howto-body">${esc(t('howto.body'))}</div><button class="btn small howto-close">${esc(t('title.close'))}</button></div>` +
     `<div class="title-foot">GitHub Game Off 2026</div>` +
     `</div>`;
@@ -35,6 +49,7 @@ export function renderTitle(el, opts) {
   const start = el.querySelector('.start-btn');
   if (start) start.addEventListener('click', () => opts.onStart());
   el.querySelectorAll('[data-sound]').forEach((b) => b.addEventListener('click', () => opts.onSound(b.dataset.sound)));
+  bindScareRow(el, opts.onReduceScare);
   el.querySelectorAll('[data-lang]').forEach((b) => b.addEventListener('click', () => opts.onLang(b.dataset.lang)));
   const howto = el.querySelector('.howto');
   el.querySelector('.howto-btn').addEventListener('click', () => howto.classList.remove('hidden'));
@@ -75,8 +90,7 @@ export function renderResult(el, result, handlers) {
     el.innerHTML =
       `<div class="result-wrap fail">` +
       `<h2>${esc(t('fail.title'))}</h2>` +
-      `<p>${esc(t('fail.sub'))}</p>` +
-      `<div class="title-row"><button class="btn retry-btn">${esc(t('fail.retry'))}</button><button class="btn ghost title-btn">${esc(
+      `<div class="title-row"><button class="btn retry-btn">${esc(t('fail.retry', { n: result.night }))}</button><button class="btn ghost title-btn">${esc(
         t('common.toTitle'),
       )}</button></div>` +
       `</div>`;
@@ -85,16 +99,66 @@ export function renderResult(el, result, handlers) {
   el.querySelector('.title-btn').addEventListener('click', handlers.onTitle);
 }
 
-export function renderPause(el, seed, handlers) {
+// handlers: { onResume, onQuit, onReduceScare }, reduceScare: current setting
+export function renderPause(el, seed, handlers, reduceScare = false) {
   el.innerHTML =
     `<div class="pause-wrap">` +
     `<h2>${esc(t('pause.title'))}</h2>` +
     `<div class="title-row"><button class="btn resume-btn">${esc(t('pause.resume'))}</button><button class="btn ghost quit-btn">${esc(
       t('pause.quit'),
     )}</button></div>` +
+    scareRowHtml(reduceScare) +
     `<div class="howto-body small">${esc(t('howto.body'))}</div>` +
     `<div class="seed">${esc(t('pause.seed', { seed }))}</div>` +
     `</div>`;
   el.querySelector('.resume-btn').addEventListener('click', handlers.onResume);
   el.querySelector('.quit-btn').addEventListener('click', handlers.onQuit);
+  bindScareRow(el, handlers.onReduceScare);
+}
+
+// Timings of the failure (real milliseconds, not sped up by ?fast)
+export const FAIL_TIMING = {
+  lightsOut: 800, // the security room goes dark (gradual)
+  pause: 1000, // silence
+  peek: 600, // the face rises from below into the camera
+  hold: 500,
+  blackout: 400, // fade to black
+};
+
+// Failure sequence over the monitor. artHtml: what looks into the camera (threat-art.js).
+// reduced: no face, only the dark and the blackout. Calls onDone once, returns a cancel function.
+export function playFail(el, { artHtml, reduced }, onDone) {
+  const T = FAIL_TIMING;
+  el.innerHTML = `<div class="fail-fx"><div class="fail-dim"></div>${reduced ? '' : `<div class="fail-peek">${artHtml || ''}</div>`}<div class="fail-black"></div></div>`;
+  el.classList.remove('hidden');
+  const fx = el.querySelector('.fail-fx');
+  fx.style.setProperty('--lights', `${T.lightsOut}ms`);
+  fx.style.setProperty('--peek', `${T.peek}ms`);
+  fx.style.setProperty('--blackout', `${T.blackout}ms`);
+  const timers = [];
+  const at = (ms, fn) => timers.push(setTimeout(fn, ms));
+  let done = false;
+  const finish = () => {
+    if (done) return;
+    done = true;
+    timers.forEach(clearTimeout);
+    el.classList.add('hidden');
+    el.innerHTML = '';
+    onDone();
+  };
+  requestAnimationFrame(() => fx.classList.add('dim'));
+  let tBlack = T.lightsOut + T.pause;
+  if (!reduced) {
+    at(tBlack, () => fx.classList.add('peek'));
+    tBlack += T.peek + T.hold;
+  }
+  at(tBlack, () => fx.classList.add('black'));
+  at(tBlack + T.blackout, finish);
+  return () => {
+    if (done) return;
+    done = true;
+    timers.forEach(clearTimeout);
+    el.classList.add('hidden');
+    el.innerHTML = '';
+  };
 }
