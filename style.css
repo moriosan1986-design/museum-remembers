@@ -317,6 +317,57 @@ button { font: inherit; color: inherit; }
 .warn-body.alert { color: #ff8c8c; border-color: #b04545; animation: pulse 0.6s ease-in-out infinite alternate; }
 .reported { font-size: 16px; margin-top: 4px; }
 .pause-btn { margin-top: auto; }
+/* the side panel holds more since the daytime record / tonight's list: a little tighter */
+.side { gap: 6px; padding: 14px 16px; }
+.side .clock { font-size: 42px; line-height: 1.1; }
+.side .cam-btn { padding: 5px 10px; }
+.side .warn-body { min-height: 58px; padding: 6px 10px; font-size: 14px; }
+.side .btn.small { padding: 6px 12px; font-size: 15px; }
+
+/* daytime record button (held) */
+.archive-photo-btn {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  background: #26352f;
+  border-color: #8fb7a8;
+  white-space: nowrap;
+}
+.archive-photo-btn.pressed { background: #c9cbc2; color: #1d2421; border-color: #e6e8df; }
+.archive-photo-btn.off { opacity: 0.35; cursor: not-allowed; background: transparent; border-color: #3c5c55; }
+.side.locked .archive-photo-btn { cursor: wait; }
+
+/* "Watch for tonight" (night start) / "Tonight's anomalies" (side panel, pause) */
+.notice-title { font-size: 13px; color: #8fb0a7; letter-spacing: 0.12em; text-transform: uppercase; margin-bottom: 6px; }
+.notice-list { list-style: none; margin: 0; padding: 0; display: flex; flex-wrap: wrap; gap: 6px 8px; }
+.notice-item { padding: 3px 9px; border: 1px solid #3c5c55; font-size: 16px; color: #cfe3dc; white-space: nowrap; }
+.notice-item.is-new { border-color: #f0d68a; color: #f6e6b4; }
+.new-mark { margin-left: 6px; padding: 0 4px; font-size: 11px; font-weight: 700; letter-spacing: 0.06em; color: #1a1406; background: #f0d68a; vertical-align: 2px; }
+.intro-notice { width: 760px; padding: 12px 18px 14px; background: rgba(12, 22, 21, 0.9); border: 1px solid #2c4440; cursor: default; }
+.side-notice .notice-title { font-size: 12px; color: #6f8a83; letter-spacing: 0.15em; margin-bottom: 4px; }
+.side-notice .notice-list { gap: 3px 4px; }
+.side-notice .notice-item { padding: 1px 5px; font-size: 12px; }
+.side-notice .new-mark { margin-left: 3px; font-size: 9px; padding: 0 3px; vertical-align: 1px; }
+.pause-notice { max-width: 900px; }
+.pause-notice .notice-item { font-size: 14px; }
+/* How to play holds the list of kinds too: a bigger box, slightly smaller text */
+.howto { inset: 40px 120px; padding: 24px 36px; gap: 14px; }
+.howto .howto-body { font-size: 16px; line-height: 1.45; }
+.pause-wrap .howto-body.small { font-size: 14px; line-height: 1.4; max-width: 1000px; }
+.howto-types ul { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: auto 1fr; gap: 4px 16px; font-size: 16px; line-height: 1.4; }
+.howto-types li { display: contents; }
+.howto-types .type-name { color: #f0d68a; white-space: nowrap; }
+
+/* daytime record photo on the feed: no REC, no scanlines / camera colour, a light grey photo look */
+.osd-archive { left: 24px; display: none; color: #f4f2ea; letter-spacing: 0.12em; }
+.feed.archive .osd-archive { display: block; }
+.feed.archive .osd-cam { top: 48px; font-size: 16px; }
+.feed.archive .osd-rec, .feed.archive .scanlines, .feed.archive .noise-fx, .feed.archive .cue { display: none; }
+.feed.archive { cursor: default; --art-saturate: 0.35; --art-dim: 0.95; --art-lit: 1.05; --art-tone: sepia(0.08); }
+.feed.archive .scene { filter: brightness(1.12) contrast(0.95) saturate(0.35); animation: none; }
+.feed.archive .tint { background: #d8d6cc; opacity: 0.38; }
+.feed.archive .vignette { opacity: 0.35; }
+.feed.archive .darkness { opacity: 0; }
+.feed.archive .exhibit { cursor: default; }
 
 /* ---------- result / pause ---------- */
 .result-wrap, .pause-wrap {
@@ -334,7 +385,8 @@ button { font: inherit; color: inherit; }
 .result-wrap.fail h2 { color: #ff8c8c; }
 .stats { list-style: none; padding: 0; margin: 10px 0 16px; font-size: 22px; line-height: 1.7; text-align: center; }
 .overlay { position: absolute; inset: 0; z-index: 20; }
-.pause-wrap { background: rgba(2, 5, 5, 0.94); }
+.pause-wrap { background: rgba(2, 5, 5, 0.94); gap: 12px; }
+.pause-wrap h2 { font-size: 44px; }
 .seed { font-size: 12px; color: #4f6b64; }
 
 /* ---------- settings / notice ---------- */

@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 
 import { rooms } from '../data/rooms.js';
 import { anomalies } from '../data/anomalies.js';
-import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT } from '../data/nights.js';
+import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT, ANOMALY_TYPES, typesNotice } from '../data/nights.js';
 import { cards, cardText } from '../data/archive.js';
 import { logs, logFor } from '../data/logs.js';
 import { dict } from '../src/i18n.js';
@@ -15,9 +15,10 @@ import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
-import { viewState, formatClock, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml } from '../src/camera.js';
+import { viewState, formatClock, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey } from '../src/camera.js';
 import { art, manifestFiles, roomSrc } from '../data/art-manifest.js';
-import { cardArt } from '../src/screens.js';
+import { cardArt, noticeHtml, howtoTypesHtml } from '../src/screens.js';
+import { setLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
 import * as audio from '../src/audio.js';
@@ -107,7 +108,7 @@ for (const a of anomalies) {
   check(`anomaly ${a.id} not in corridor`, !(room && room.corridor));
   check(`anomaly ${a.id} kind`, a.kind === 'theory' || a.kind === 'plain', a.kind);
   const type = a.effect && a.effect.type;
-  check(`anomaly ${a.id} effect type`, ['old', 'flip', 'vanish', 'duplicate', 'shift', 'label', 'dark'].includes(type), type);
+  check(`anomaly ${a.id} effect type`, ANOMALY_TYPES.includes(type), type);
   if (type === 'dark') {
     check(`anomaly ${a.id} dark has no exhibit`, a.exhibit === null);
   } else {
@@ -127,11 +128,12 @@ for (const r of rooms.filter((r) => !r.corridor)) {
 }
 check('night 1 defined', nights.some((n) => n.night === 1));
 const n1 = nightConfig(1);
-check('night 1 interval 25-35', n1.spawnMin === 25 && n1.spawnMax === 35);
+check('night 1 interval 15-22', n1.spawnMin === 15 && n1.spawnMax === 22);
 check('night 1 max 3 at once', n1.maxActive === 3);
-check('night 1 scripted trex-upright at 15s', n1.scripted[0].anomaly === 'trex-upright' && n1.scripted[0].at === 15);
+check('night 1 scripted trex-upright at 8s, hint 20s later', n1.scripted[0].anomaly === 'trex-upright' && n1.scripted[0].at === 8 && n1.scripted[0].hintAfter === 20);
+check('night 1 hint tip about the daytime record', n1.scripted[0].hintTip === 'tip.archive' && 'tip.archive' in dict.en && dict.ja['tip.archive'] === '『昼の記録』を押すと、もとの姿と見比べられます');
 for (const s of n1.scripted) check(`scripted ${s.anomaly} exists`, anomalyIds.has(s.anomaly));
-check('NIGHT_SECONDS is 180', NIGHT_SECONDS === 180);
+check('NIGHT_SECONDS is 120', NIGHT_SECONDS === 120);
 check('nights past the story fall back', nightConfig(6).night === 6 && nightConfig(6).scripted.length === 0 && nightConfig(6).finale === null);
 check(
   'night 1 stage seconds 45 / 20 / 15 / 8, plain 60',
@@ -159,7 +161,7 @@ section('anomaly engine');
 const roomList = rooms.map((r) => r.id);
 
 // Simulates a player that switches cameras pseudo-randomly. Returns a log.
-function simulate(seed, { dt = 0.1, seconds = 180, config = n1, viewSeed = 7, fixEvery = 0 } = {}) {
+function simulate(seed, { dt = 0.1, seconds = NIGHT_SECONDS, config = n1, viewSeed = 7, fixEvery = 0 } = {}) {
   const engine = new AnomalyEngine({ rooms, anomalies, config, seed });
   const view = createRng(viewSeed);
   let viewed = 'triassic';
@@ -216,14 +218,14 @@ check('anomalies do spawn', totalSpawns > 0);
   check('different seed -> different result', a.log.join() !== c.log.join());
 }
 {
-  // first anomaly is trex-upright at 15s (player on CAM 1)
+  // first anomaly is trex-upright at 8s (player on CAM 1)
   const e = new AnomalyEngine({ rooms, anomalies, config: n1, seed: 99 });
   let first = null;
   for (let t = 0.1; t < 60 && !first; t += 0.1) {
     const evs = e.update(t, 'triassic');
     if (evs.length) first = { t, id: evs[0].id };
   }
-  check('first anomaly is trex-upright at 15s', first && first.id === 'trex-upright' && Math.abs(first.t - 15) < 0.11, JSON.stringify(first));
+  check('first anomaly is trex-upright at 8s', first && first.id === 'trex-upright' && Math.abs(first.t - 8) < 0.11, JSON.stringify(first));
 
   // watching CAM 3 delays it until the player looks away, and nothing else comes first
   const e2 = new AnomalyEngine({ rooms, anomalies, config: n1, seed: 99 });
@@ -234,11 +236,18 @@ check('anomalies do spawn', totalSpawns > 0);
   }
   check('scripted anomaly waits while its room is watched', first2 && first2.id === 'trex-upright' && first2.t >= 50, JSON.stringify(first2));
 
-  // interval 25-35 s between spawns
+  // interval 15-22 s between spawns
   const sim = simulate(7, { fixEvery: 5, viewSeed: 1 });
   const times = sim.log.map((l) => Number(l.split(':')[0]));
   const gaps = times.slice(1).map((v, i) => v - times[i]);
-  check('spawn gaps are within 25-35s', gaps.length > 0 && gaps.every((g) => g >= 25 - 0.11 && g <= 35 + 0.11), gaps.map((g) => g.toFixed(1)).join(','));
+  check('spawn gaps are within 15-22s', gaps.length > 0 && gaps.every((g) => g >= 15 - 0.11 && g <= 22 + 0.11), gaps.map((g) => g.toFixed(1)).join(','));
+  // night 1: nothing happens for more than 20 s in a row (first at 8 s, then every 15-22 s)
+  let worstQuiet = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const ts = [0, ...simulate(seed, { fixEvery: 5, viewSeed: seed }).log.map((l) => Number(l.split(':')[0]))];
+    worstQuiet = Math.max(worstQuiet, ...ts.slice(1).map((v, i) => v - ts[i]));
+  }
+  check('night 1: no quiet stretch longer than 22 s between anomalies (20 seeds)', worstQuiet <= 22 + 0.11, worstQuiet.toFixed(1));
 }
 {
   // report: right exhibit fixes, dark is fixed by any exhibit in the room
@@ -248,7 +257,7 @@ check('anomalies do spawn', totalSpawns > 0);
   check('report fixes the exhibit anomaly first', e.report('triassic', 'coelophysis').id === 'coelo-flip');
   check('report on any exhibit fixes the dark room', e.report('triassic', 'eoraptor').id === 'triassic-dark');
   check('report without anomaly returns null', e.report('triassic', 'eoraptor') === null);
-  check('force respects exhibit overlap', e.force('trex-upright', 0) && e.force('trex-shift', 0) === null);
+  check('force respects exhibit overlap', e.force('iguanodon-horn', 0) && e.force('iguanodon-flip', 0) === null);
 }
 
 // ---------- night rules ----------
@@ -306,12 +315,12 @@ for (const fast of [1, 10]) {
   check(`failed by trex-upright (fast ${fast})`, night.state === 'failed' && night.breach && night.breach.id === 'trex-upright');
 }
 for (const fast of [1, 10]) {
-  // a real night 1 left alone: trex-upright (15s) comes down and the night is lost at 15 + 88 s
+  // a real night 1 left alone: trex-upright (8s) comes down and the night is lost at 8 + 88 s
   const night = makeNight(5);
   const evs = run(night, NIGHT_SECONDS, 'triassic', fast);
   const mine = evs.filter((e) => e.id === 'trex-upright' && ['spawn', 'absent', 'corridor', 'door', 'failed'].includes(e.type));
   check(`night 1 left alone: trex comes all the way (fast ${fast})`, mine.map((e) => e.type).join('>') === 'spawn>absent>corridor>door>failed', mine.map((e) => e.type).join('>'));
-  check(`night 1 left alone: lost at ~103s (fast ${fast})`, night.state === 'failed' && Math.abs(night.t - 103) < 0.3, String(night.t));
+  check(`night 1 left alone: lost at ~96s (fast ${fast})`, night.state === 'failed' && Math.abs(night.t - 96) < 0.3, String(night.t));
   const tips = evs.filter((e) => e.type === 'tip');
   check(`night 1: corridor tip once, at the first absent (fast ${fast})`, tips.length === 1 && tips[0].key === 'tip.absent' && tips[0].key in dict.ja);
 }
@@ -413,7 +422,7 @@ for (const stage of ['corridor', 'door']) {
   check('missed count includes faded ones', (() => {
     const n = quietNight(9);
     n.force('coelo-flip');
-    n.force('trex-shift');
+    n.force('raptor-dup');
     run(n, 61, 'corridor');
     return n.missed === 2 && n.active.length === 0;
   })());
@@ -556,29 +565,32 @@ for (const def of anomalies.filter((a) => a.kind === 'theory')) {
   check('right report -> fixed', night.report('triassic', 'coelophysis') === 'fixed' && night.found === 1 && night.active.length === 0);
 }
 for (const fast of [1, 10]) {
-  // hint "CAM 3" 30 s after trex-upright if not fixed
+  // hint "CAM 3" 20 s after trex-upright if not fixed
   const night = makeNight(4);
   const dt = (1 / 60) * fast;
   let hintAt = null;
   let hintCam = null;
   let spawnAt = null;
   let hintWhileAbsent = false;
+  let hintTip = null;
   while (night.t < 70 && night.state === 'playing') {
     for (const ev of night.update(dt, 'triassic')) {
       if (ev.type === 'spawn' && ev.id === 'trex-upright') spawnAt = night.t;
       if (ev.type === 'hint') {
         hintAt = night.t;
         hintCam = night.hint && night.hint.cam;
+        hintTip = ev.tip;
       }
     }
     if (night.engine.stageOf('trex-upright') === 'absent' && night.hint) hintWhileAbsent = true;
   }
-  check(`hint CAM 3 30s after trex-upright (fast ${fast})`, spawnAt !== null && hintAt !== null && Math.abs(hintAt - spawnAt - 30) < 0.3 && hintCam === 3, `${spawnAt} ${hintAt}`);
+  check(`hint CAM 3 20s after trex-upright (fast ${fast})`, spawnAt !== null && hintAt !== null && Math.abs(hintAt - spawnAt - 20) < 0.3 && hintCam === 3, `${spawnAt} ${hintAt}`);
+  check(`night 1 hint comes with the daytime record tip (fast ${fast})`, hintTip === 'tip.archive');
   check(`hint goes away once trex leaves its pedestal (fast ${fast})`, !hintWhileAbsent && night.engine.stageOf('trex-upright') === 'absent');
 }
 {
   const night = makeNight(4);
-  while (night.t < 16) night.update(0.1, 'triassic');
+  while (night.t < 9) night.update(0.1, 'triassic');
   night.report('cretaceous', 'trex');
   let hinted = false;
   while (night.t < 60) for (const ev of night.update(0.1, 'triassic')) if (ev.type === 'hint') hinted = true;
@@ -851,11 +863,11 @@ section('five nights');
   }
   // the table of the design memo
   const want = [
-    [1, 25, 35, 3, 0.5, 45],
-    [2, 20, 30, 3, 0.5, 40],
-    [3, 16, 26, 4, 0.5, 35],
-    [4, 14, 22, 4, 0.6, 30],
-    [5, 12, 20, 5, 0.6, 28],
+    [1, 15, 22, 3, 0.5, 45],
+    [2, 13, 20, 3, 0.5, 40],
+    [3, 11, 17, 4, 0.5, 35],
+    [4, 10, 15, 4, 0.6, 30],
+    [5, 9, 14, 5, 0.6, 28],
   ];
   for (const [no, a, b, max, ratio, absent] of want) {
     const n = nightConfig(no);
@@ -1037,7 +1049,7 @@ section('finale');
   check('after 5:30: still playing, before 6:00', night.state === 'playing' && night.clock.h === 5 && night.clock.m >= 30, formatClock(night.clock));
   check('5:30: every other anomaly is gone, no corridor', night.engine.active.length === 0 && night.threat === null && night.signalLoss === null);
   check('unknown on the T. rex', night.unknown && night.unknown.room === 'cretaceous' && night.unknown.exhibit === 'trex' && night.isUnknown('cretaceous', 'trex'));
-  const after = run(night, 10, 'triassic').filter((e) => ['spawn', 'noise', 'nosignal', 'absent'].includes(e.type));
+  const after = run(night, 5, 'triassic').filter((e) => ['spawn', 'noise', 'nosignal', 'absent'].includes(e.type)); // 5:30 + 5 s, before 6:00 (120 s)
   check('after 5:30 nothing new happens', after.length === 0, after.map((e) => e.type).join());
   const cre5 = rooms.find((r) => r.id === 'cretaceous');
   const v = viewState(cre5, night.engine.activeIn('cretaceous'), night.engine.absentIn('cretaceous'), night.fixturesIn('cretaceous'), night.unknown).items.find((i) => i.ex.id === 'trex');
@@ -1360,6 +1372,217 @@ section('scene render');
   const probe = 'html += items.map(exhibitHtml).join(\'\');';
   const pm = [...probe.matchAll(callRe)][0];
   check('bare-callback check catches items.map(exhibitHtml)', !!pm && pm[2] === 'exhibitHtml' && paramCount('exhibitHtml') === 2);
+}
+
+// ---------- pacing and clarity: short nights, kinds per night, daytime record, what it was ----------
+section('pacing / clarity');
+{
+  // 120 s nights: clear at 6:00, the unknown shape of night 5 at 5:30 (110 s)
+  const night = makeNight(3);
+  while (night.state === 'playing' && night.t < 400) {
+    night.update(0.25, 'corridor');
+    fixAll(night);
+  }
+  check('night is 120 s and clears at 6:00', night.state === 'cleared' && Math.abs(night.t - 120) < 1e-6 && formatClock(night.clock) === '06:00', `${night.state} ${night.t}`);
+  check('night 5 unknown shape at 110 s (5:30)', Math.abs((nightConfig(5).finale.hour / 6) * NIGHT_SECONDS - 110) < 1e-9 && makeNight(1, nightConfig(5)).finaleAt === 110);
+  check('stage seconds / max at once unchanged', nights.map((n) => `${n.maxActive}/${n.absentAfter}/${n.corridorAfter}/${n.doorAfter}/${n.failAfter}`).join(' ') === '3/45/20/15/8 3/40/20/15/8 4/35/20/15/8 4/30/20/15/8 5/28/20/15/8');
+}
+{
+  // the kinds: six, no shift, night by night
+  check('six kinds', ANOMALY_TYPES.join() === 'old,duplicate,vanish,label,dark,flip');
+  check('no shift anomaly left in the data', anomalies.every((a) => a.effect.type !== 'shift') && !anomalies.some((a) => /shift/.test(a.id)));
+  for (const r of rooms.filter((r) => !r.corridor)) {
+    const n = anomalies.filter((a) => a.room === r.id && a.kind === 'plain').length;
+    check(`${r.id}: 3+ plain anomalies without shift`, n >= 3, String(n));
+  }
+  const wantTypes = {
+    1: 'old,duplicate,vanish',
+    2: 'old,duplicate,vanish,label',
+    3: 'old,duplicate,vanish,label,dark,flip',
+    4: 'old,duplicate,vanish,label,dark,flip',
+    5: 'old,duplicate,vanish,label,dark,flip',
+  };
+  for (const n of nights) check(`night ${n.night} types`, Array.isArray(n.types) && ANOMALY_TYPES.filter((x) => n.types.includes(x)).join() === wantTypes[n.night] && n.types.length === wantTypes[n.night].split(',').length, String(n.types));
+  check('every type of the data is listed', anomalies.every((a) => ANOMALY_TYPES.includes(a.effect.type)));
+  check('label theories (bronto / ovi) only from night 2', ['bronto-label', 'ovi-label'].every((id) => anomalies.find((a) => a.id === id).effect.type === 'label') && !nightConfig(1).types.includes('label') && nightConfig(2).types.includes('label'));
+  // each night only spawns its kinds (10 seeds, the player switches cameras and fixes)
+  for (const n of nights) {
+    const bad = [];
+    let count = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const night = makeNight(seed * 13 + n.night, n);
+      const view = createRng(seed);
+      while (night.state === 'playing') {
+        for (const ev of night.update(0.25, view.pick(roomList))) {
+          if (ev.type !== 'spawn') continue;
+          count++;
+          const type = anomalies.find((a) => a.id === ev.id).effect.type;
+          if (!n.types.includes(type)) bad.push(`${seed}:${ev.id}`);
+        }
+        fixAll(night);
+        if (night.threat) night.report('corridor', SHADOW);
+      }
+    }
+    check(`night ${n.night}: only its kinds appear (10 seeds)`, bad.length === 0 && count > 0, bad.slice(0, 5).join(', '));
+  }
+  {
+    // night 1 rules with many spawns over a long time: never a plaque, lights or facing
+    const busy = { ...n1, scripted: [], spawnMin: 0.5, spawnMax: 0.5, maxActive: 99, theoryRatio: 0.3 };
+    const seen = new Set();
+    for (let seed = 1; seed <= 10; seed++) {
+      const night = makeNight(seed, busy, 1e5);
+      const view = createRng(seed + 50);
+      while (night.t < 200) {
+        for (const ev of night.update(0.25, view.pick(roomList))) if (ev.type === 'spawn') seen.add(anomalies.find((a) => a.id === ev.id).effect.type);
+        fixAll(night);
+      }
+    }
+    check('night 1: no plaque / lights / facing even when busy', !seen.has('label') && !seen.has('dark') && !seen.has('flip') && seen.has('old') && seen.has('duplicate') && seen.has('vanish'), [...seen].join());
+  }
+}
+{
+  // "Watch for tonight": the night's types, NEW only on the ones added that night
+  for (let no = 1; no <= LAST_NIGHT; no++) {
+    const list = typesNotice(no);
+    const types = nightConfig(no).types;
+    const prev = no > 1 ? nightConfig(no - 1).types : [];
+    check(`night ${no} notice = its types`, list.map((x) => x.type).join() === ANOMALY_TYPES.filter((x) => types.includes(x)).join());
+    check(`night ${no} notice: NEW only on new kinds`, list.every((x) => x.isNew === !prev.includes(x.type)));
+  }
+  check('NEW: night 1 all three, night 2 plaque, night 3 lights + facing, nights 4-5 none', [1, 2, 3, 4, 5].map((n) => typesNotice(n).filter((x) => x.isNew).map((x) => x.type).join('+')).join(' ') === 'old+duplicate+vanish label dark+flip  ');
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (let no = 1; no <= LAST_NIGHT; no++) {
+      const html = noticeHtml(typesNotice(no));
+      const items = (html.match(/class="notice-item/g) || []).length;
+      const marks = (html.match(/class="new-mark"/g) || []).length;
+      const words = typesNotice(no).every((x) => html.includes(dict[lang][`type.${x.type}`]));
+      check(`notice html night ${no} (${lang})`, items === typesNotice(no).length && marks === typesNotice(no).filter((x) => x.isNew).length && words && html.includes(dict[lang]['intro.notice']));
+    }
+    const howto = howtoTypesHtml(ANOMALY_TYPES);
+    check(`how to play lists the six kinds (${lang})`, ANOMALY_TYPES.every((x) => howto.includes(dict[lang][`type.${x}`]) && howto.includes(dict[lang][`howto.type.${x}`])));
+  }
+  setLang('en');
+  const words = { old: '姿が古くなる', duplicate: '1体増える', vanish: 'いなくなる', label: '札が書き換わる', dark: '照明が落ちる', flip: '向きが逆になる' };
+  const wordsEn = { old: 'Old shape', duplicate: 'One extra', vanish: 'Missing', label: 'Plaque changed', dark: 'Lights out', flip: 'Facing the wrong way' };
+  check('kind words as in the memo', ANOMALY_TYPES.every((x) => dict.ja[`type.${x}`] === words[x] && dict.en[`type.${x}`] === wordsEn[x]));
+  const blank = typesNotice(5);
+  check('night 5 (blank log) still has the notice', blank.length === 6);
+  const screens = readFileSync(join(ROOT, 'src/screens.js'), 'utf8');
+  check('intro renders the notice also for the blank page', /noticeHtml\(notice, 'intro\.notice'/.test(screens));
+  const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  check('main.js passes the notice to the intro, the panel and the pause', /logFor\(n\),\s*typesNotice\(n\)/.test(main) && /monitor\.setNotice\(typesNotice\(n\)\)/.test(main) && /typesNotice\(game\.night\.number\)/.test(main));
+}
+{
+  // the daytime record photo: the room as it should be, only while held
+  const normal = (room, night) => feedScene(room, night, { archive: true }).html;
+  const bad = [];
+  for (const def of anomalies) {
+    const room = rooms.find((r) => r.id === def.room);
+    const night = quietNight(31);
+    const plain = feedScene(room, night).html;
+    night.force(def.id);
+    const live = feedScene(room, night);
+    check(`${def.id}: the live feed shows it`, live.html !== plain || live.dark);
+    check(`${def.id}: start the photo`, night.startArchive(room.id) && night.isArchive(room.id));
+    const photo = feedScene(room, night, { archive: night.isArchive(room.id) });
+    if (photo.html !== plain || photo.dark || photo.missing) bad.push(def.id);
+    night.stopArchive();
+    const back = feedScene(room, night, { archive: night.isArchive(room.id) });
+    if (back.html !== live.html || back.dark !== live.dark) bad.push(`${def.id} not back`);
+  }
+  check('photo shows none of the anomalies (old, extra, dark, plaque…), released -> live again', bad.length === 0, bad.join(', '));
+  {
+    // an exhibit that left its pedestal is on it in the photo
+    const night = quietNight(32);
+    night.force('trex-upright');
+    run(night, 50, 'triassic');
+    const live = feedScene(cre, night);
+    const photo = feedScene(cre, night, { archive: true });
+    check('left its pedestal: live feed empty, photo complete', night.engine.stageOf('trex-upright') === 'absent' && live.missing && live.html.includes('figure gone') && !photo.missing && photo.html === normal(cre, quietNight(1)));
+  }
+  {
+    // the photo does not change how the dark / duplicate html look ("one too many", "lights out")
+    const night = quietNight(33);
+    night.force('raptor-dup');
+    night.force('cretaceous-dark');
+    const live = feedScene(cre, night);
+    const n = (h) => (h.match(/class="exhibit[ "]/g) || []).length;
+    check('dup + dark: live has one more and is dark, photo not', n(live.html) === n(normal(cre, night)) + 1 && live.dark && !feedScene(cre, night, { archive: true }).dark);
+  }
+  {
+    // reports are refused while the photo is on screen
+    const night = quietNight(34);
+    night.force('coelo-flip');
+    night.startArchive('triassic');
+    const r = night.report('triassic', 'coelophysis');
+    check('no report while the photo is on screen', r === 'archive' && night.found === 0 && night.engine.isActive('coelo-flip') && !night.locked && night.falseReports === 0, r);
+    night.stopArchive();
+    check('released: the report goes through', night.report('triassic', 'coelophysis') === 'fixed');
+  }
+  {
+    // time keeps going, other rooms keep going, the room in the photo counts as watched
+    const spawny = { ...n1, scripted: [], spawnMin: 0.5, spawnMax: 0.5, maxActive: 99, theoryRatio: 0 };
+    const a = makeNight(3, spawny, 1e5);
+    a.startArchive('triassic');
+    const evs = run(a, 29, 'triassic');
+    check('photo held: the clock runs', Math.abs(a.t - 29) < 1e-6 && a.isArchive('triassic'));
+    check('photo held: nothing appears in that room', evs.filter((e) => e.type === 'spawn' && e.room === 'triassic').length === 0);
+    check('photo held: other rooms get anomalies', evs.some((e) => e.type === 'spawn' && e.room !== 'triassic'));
+    const b = quietNight(35);
+    b.force('trex-upright');
+    b.startArchive('triassic');
+    run(b, 46, 'triassic');
+    check('photo held: an exhibit elsewhere still comes down', b.engine.stageOf('trex-upright') === 'absent');
+  }
+  {
+    // not on CAM 6, not with NO SIGNAL, not while locked; it ends when the camera changes or fails
+    const night = quietNight(36);
+    check('photo: not on the corridor camera', !night.canArchive('corridor') && night.startArchive('corridor') === false && night.archiveRoom === null);
+    night.forceSignalLoss('jurassic', 5);
+    check('photo: not with NO SIGNAL', night.startArchive('jurassic') === false);
+    check('photo: other rooms fine meanwhile', night.startArchive('triassic') === true);
+    run(night, 0.25, 'seasky');
+    check('photo ends when the room on screen changes', night.archiveRoom === null);
+    night.startArchive('preplab');
+    night.forceSignalLoss('preplab', 5);
+    const ev = run(night, 0.25, 'preplab');
+    check('photo ends when that camera loses its signal', night.archiveRoom === null && ev.some((e) => e.type === 'archiveEnd'));
+    const l = quietNight(37);
+    l.report('triassic', 'coelophysis');
+    check('photo: not while the cameras are locked', l.locked && l.startArchive('triassic') === false);
+  }
+  {
+    // the monitor's photo look: label top left, no REC / scanlines, grey not blue-green
+    const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+    check('photo css: no REC / scanlines', /\.feed\.archive \.osd-rec, \.feed\.archive \.scanlines/.test(css) && /\.feed\.archive \.osd-archive \{ display: block; \}/.test(css));
+    check('photo css: grey tint instead of the camera colour', /\.feed\.archive \.tint \{ background: #d8d6cc/.test(css) && /\.feed\.archive \{[^}]*--art-tone: sepia\(0\.08\)/.test(css));
+    check('photo label text', dict.ja['osd.archive'] === '記録写真' && dict.en['osd.archive'] === 'ARCHIVE PHOTO');
+    const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+    check('main.js: Space held -> photo, released -> off', /code === 'Space'[\s\S]{0,200}setArchive\(true\)/.test(main) && /addEventListener\('keyup'[\s\S]{0,200}setArchive\(false\)/.test(main));
+    const cam = readFileSync(join(ROOT, 'src/camera.js'), 'utf8');
+    check('camera.js: the button works while pressed (pointerdown / pointerup)', /addEventListener\('pointerdown', press\)/.test(cam) && /'pointerup'/.test(cam) && /'pointercancel'/.test(cam));
+  }
+}
+{
+  // the one line after a right report, for every kind, in both languages
+  for (const type of ANOMALY_TYPES) {
+    const key = explainKey({ effect: { type } });
+    check(`explain line for ${type}`, key in dict.en && key in dict.ja && dict.en[key].length > 0 && dict.ja[key].length > 0);
+  }
+  check('explain lines as in the memo', dict.ja['explain.old'] === '古い学説の姿に戻っていました' && dict.en['explain.flip'] === 'It was facing the wrong way.' && dict.ja['explain.label'] === '札が書き換えられていました');
+  // short enough for one line on the 1000 px feed (16 px)
+  const long = ANOMALY_TYPES.filter((x) => dict.en[`explain.${x}`].length > 100 || dict.ja[`explain.${x}`].length > 50);
+  check('explain lines fit one line', long.length === 0, long.join());
+  // missed: "Missed: CAM n (kind)"
+  check('missed text', dict.ja['hud.missed'] === '見逃し：CAM {n}（{type}）' && dict.en['hud.missed'].includes('{n}') && dict.en['hud.missed'].includes('{type}'));
+  const night = quietNight(40);
+  night.force('ptera-vanish');
+  const ev = run(night, 61, 'corridor').find((e) => e.type === 'missed');
+  check('missed event tells the room and anomaly (for the warning)', !!ev && ev.room === 'seasky' && ev.id === 'ptera-vanish');
+  const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  check('main.js: fixed -> explain line after the sweep, before the card', /showLine\(t\(explainKey\(game\.night\.lastDef\)\), 2000, SWEEP_MS\);\s*openCards\(\)/.test(main));
+  check('main.js: missed -> noteMissed', /noteMissed\(t\('hud\.missed'/.test(main));
 }
 
 // ---------- view state / params ----------

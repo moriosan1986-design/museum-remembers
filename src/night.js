@@ -39,6 +39,33 @@ export class Night {
     this.signalLoss = null; // { room, left }
     this.signalAt = config.signalLoss ? this.fxRng.range(config.signalLoss.everyMin, config.signalLoss.everyMax) : Infinity;
     this.viewed = null; // room the player was looking at last tick
+    this.archiveRoom = null; // room whose daytime record photo is on screen (held), or null
+  }
+
+  // ---------- daytime record photo (held: shows the room as it should be) ----------
+  // While it is on screen the clock and the other rooms go on, the room still counts as watched
+  // (the player keeps passing it as the viewed room), and reports are refused.
+  // Not on the corridor camera, not while that camera has NO SIGNAL, not while locked.
+  canArchive(roomId) {
+    const room = this.rooms.find((r) => r.id === roomId);
+    return this.state === 'playing' && !!room && !room.corridor && !this.isSignalLost(roomId) && !this.locked;
+  }
+
+  startArchive(roomId) {
+    if (!this.canArchive(roomId)) return false;
+    this.archiveRoom = roomId;
+    return true;
+  }
+
+  // Returns true if a photo was on screen
+  stopArchive() {
+    const was = this.archiveRoom !== null;
+    this.archiveRoom = null;
+    return was;
+  }
+
+  isArchive(roomId) {
+    return this.archiveRoom !== null && this.archiveRoom === roomId;
   }
 
   get active() {
@@ -168,6 +195,11 @@ export class Night {
 
   tick(dt, viewedRoom, events) {
     this.t += dt;
+    // the photo belongs to the room on screen; it goes away when that changes or the camera fails
+    if (this.archiveRoom !== null && (this.archiveRoom !== viewedRoom || !this.canArchive(this.archiveRoom))) {
+      this.archiveRoom = null;
+      events.push({ type: 'archiveEnd' });
+    }
     if (this.lock > 0) {
       this.lock = Math.max(0, this.lock - dt);
       if (this.lock === 0) events.push({ type: 'unlock' });
@@ -215,17 +247,19 @@ export class Night {
       if (this.t - h.spawnedAt >= h.hintAfter) {
         h.shown = true;
         this.hint = { cam: h.hintCam, anomaly: h.anomaly };
-        events.push({ type: 'hint', cam: h.hintCam, anomaly: h.anomaly });
+        events.push({ type: 'hint', cam: h.hintCam, anomaly: h.anomaly, ...(h.hintTip ? { tip: h.hintTip } : {}) });
       }
     }
   }
 
-  // Returns 'fixed' | 'repelled' | 'absent' | 'none' | 'choice' | 'locked' | 'ended'
+  // Returns 'fixed' | 'repelled' | 'absent' | 'none' | 'choice' | 'locked' | 'archive' | 'ended'
   //   absent: the exhibit has left its pedestal; reporting the pedestal cannot bring it back (no lock)
+  //   archive: the daytime record photo is on screen; nothing is reported (no lock)
   //   choice: the unknown shape (night 5 finale) cannot be reported, it asks for choose() instead
   //   In the finale a wrong report does not lock the cameras (there is nothing left to verify).
   report(roomId, exhibitId) {
     if (this.state !== 'playing') return 'ended';
+    if (this.archiveRoom !== null) return 'archive';
     if (this.isUnknown(roomId, exhibitId)) return 'choice';
     if (this.locked) return 'locked';
     const def = this.engine.report(roomId, exhibitId);

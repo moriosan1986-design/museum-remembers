@@ -6,6 +6,7 @@
 //  - never two anomalies on the same exhibit, never two of the same id
 //  - at most config.maxActive at once (every stage counts)
 //  - interval spawnMin..spawnMax seconds from the previous spawn, seeded random
+//  - only the kinds (effect types) listed in config.types for this night
 //  - scripted anomalies (config.scripted) come first, at their time (or as soon as the room is not watched)
 //  - 'theory' anomalies never seen in earlier nights (seen) come before the others; while this night has shown
 //    fewer than config.newTheory of them, the next anomaly is one of them (if one can be placed)
@@ -127,8 +128,14 @@ export class AnomalyEngine {
     return this.defs.filter((d) => this.used.has(d.id) && this.isNewTheory(d)).length;
   }
 
+  // The kinds of this night (config.types). Scripted / forced anomalies are not limited by it.
+  allowed(def) {
+    const types = this.config.types;
+    return !types || types.includes(def.effect.type);
+  }
+
   choose(viewedRoom) {
-    const open = this.defs.filter((d) => this.canPlace(d, viewedRoom));
+    const open = this.defs.filter((d) => this.allowed(d) && this.canPlace(d, viewedRoom));
     if (!open.length) return null;
     const wantTheory = this.rng.next() < this.config.theoryRatio;
     const unseen = open.filter((d) => this.isNewTheory(d) && !this.used.has(d.id));
