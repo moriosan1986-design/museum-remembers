@@ -326,7 +326,7 @@ export function dutyHtml(totals, archive) {
     ['duty.missed', num(totals.missed)],
     ['duty.false', num(totals.falseReports)],
     ['duty.retries', num(totals.retries)],
-    ['duty.archiveTime', num(totals.archiveSeconds, 'duty.seconds')],
+    ['duty.archiveUses', num(totals.archiveUses)],
     ['duty.archive', `${archive.n} / ${archive.total}`],
   ];
   return (

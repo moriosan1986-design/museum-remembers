@@ -25,7 +25,7 @@ export const dict = {
     'howto.controls':
       'Switch cameras: Left / Right Shift, ← →, number keys 1–6\n' +
       'Report: click (tap) the exhibit\n' +
-      'Day record: hold Space\n' +
+      'Archive photo: Space (3 per night, 3 seconds each)\n' +
       'Pause: Esc',
     'howto.sticky': 'On Windows, pressing Shift five times may open the Sticky Keys dialog. If it appears, choose "No", or use the ← → keys.',
 
@@ -67,8 +67,7 @@ export const dict = {
     'duty.missed': 'Anomalies missed',
     'duty.false': 'Wrong reports',
     'duty.retries': 'Nights repeated (lost)',
-    'duty.archiveTime': 'Day record viewed',
-    'duty.seconds': '{n} s',
+    'duty.archiveUses': 'Archive photos used',
     'duty.archive': 'Theory archive',
     'lastlog.head': 'Security log, last page',
     'lastlog.title': 'R’s last entry',
@@ -105,7 +104,7 @@ export const dict = {
     'osd.missing': 'UNABLE TO CONFIRM EXHIBIT',
     'osd.noSignal': 'NO SIGNAL',
     'tip.absent': 'An exhibit has left its pedestal. Check the corridor (CAM 6).',
-    'tip.archive': 'Hold "Day record" to compare with how the room should look.',
+    'tip.archive': 'Press Archive photo to compare with how it was (3 per night).',
 
     'type.old': 'Old shape',
     'type.duplicate': 'One extra',
@@ -114,7 +113,7 @@ export const dict = {
     'type.dark': 'Lights out',
     'type.flip': 'Facing the wrong way',
     'hud.untilDawn': 'UNTIL DAWN',
-    'hud.archive': 'Day record (hold Space)',
+    'hud.archive': 'Archive photo — {n} left',
     'hud.missed': 'Missed: CAM {n} ({type})',
     'osd.archive': 'ARCHIVE PHOTO',
     'explain.old': 'It had gone back to an old reconstruction.',
@@ -205,7 +204,7 @@ export const dict = {
     'howto.controls':
       'カメラの切り替え：左右の Shift／← →／数字キー 1〜6\n' +
       '報告：展示をクリック（タップ）\n' +
-      '昼の記録：Space を押している間\n' +
+      '昼の記録：Space（一晩に3回、3秒ずつ）\n' +
       '一時停止：Esc',
     'howto.sticky': 'Windows では Shift を5回続けて押すと「固定キー機能」の確認が出ることがあります。出たら「いいえ」を選ぶか、← → キーを使ってください。',
 
@@ -247,8 +246,7 @@ export const dict = {
     'duty.missed': '見逃した異変',
     'duty.false': 'まちがい報告',
     'duty.retries': 'やり直した夜（失敗）',
-    'duty.archiveTime': '昼の記録を見た時間',
-    'duty.seconds': '{n} 秒',
+    'duty.archiveUses': '昼の記録を使った回数',
     'duty.archive': '学説アーカイブ',
     'lastlog.head': '警備日誌　最後のページ',
     'lastlog.title': 'R の最後の記録',
@@ -285,7 +283,7 @@ export const dict = {
     'osd.missing': '展示物を確認できません',
     'osd.noSignal': 'NO SIGNAL',
     'tip.absent': '展示が台を離れました。廊下（CAM 6）を確認してください',
-    'tip.archive': '『昼の記録』を押すと、もとの姿と見比べられます',
+    'tip.archive': '『昼の記録』を押すと、もとの姿と見比べられます（一晩に3回まで）',
 
     'type.old': '姿が古くなる',
     'type.duplicate': '1体増える',
@@ -294,7 +292,7 @@ export const dict = {
     'type.dark': '照明が落ちる',
     'type.flip': '向きが逆になる',
     'hud.untilDawn': '夜明けまで',
-    'hud.archive': '昼の記録（Space 長押し）',
+    'hud.archive': '昼の記録　残り {n}',
     'hud.missed': '見逃し：CAM {n}（{type}）',
     'osd.archive': '記録写真',
     'explain.old': '古い学説の姿に戻っていました',

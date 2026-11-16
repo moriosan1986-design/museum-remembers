@@ -15,7 +15,7 @@ import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
-import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK } from '../src/camera.js';
+import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState } from '../src/camera.js';
 import { art, manifestFiles, roomSrc } from '../data/art-manifest.js';
 import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
@@ -131,7 +131,8 @@ const n1 = nightConfig(1);
 check('night 1 interval 15-22', n1.spawnMin === 15 && n1.spawnMax === 22);
 check('night 1 max 3 at once', n1.maxActive === 3);
 check('night 1 scripted trex-upright at 8s, hint 20s later', n1.scripted[0].anomaly === 'trex-upright' && n1.scripted[0].at === 8 && n1.scripted[0].hintAfter === 20);
-check('night 1 hint tip about the daytime record', n1.scripted[0].hintTip === 'tip.archive' && 'tip.archive' in dict.en && dict.ja['tip.archive'] === '『昼の記録』を押すと、もとの姿と見比べられます');
+check('night 1 hint tip about the daytime record', n1.scripted[0].hintTip === 'tip.archive' && 'tip.archive' in dict.en && dict.ja['tip.archive'] === '『昼の記録』を押すと、もとの姿と見比べられます（一晩に3回まで）' && dict.en['tip.archive'] === 'Press Archive photo to compare with how it was (3 per night).');
+check('every night: 3 daytime record photos of 3 seconds', nights.every((x) => x.photoUses === 3 && x.photoSeconds === 3) && nightConfig(9).photoUses === 3);
 for (const s of n1.scripted) check(`scripted ${s.anomaly} exists`, anomalyIds.has(s.anomaly));
 check('NIGHT_SECONDS is 120', NIGHT_SECONDS === 120);
 check('nights past the story fall back', nightConfig(6).night === 6 && nightConfig(6).scripted.length === 0 && nightConfig(6).finale === null);
@@ -1619,6 +1620,7 @@ section('pacing / clarity');
     check(`How to play: title of the board (${lang})`, how.includes(dict[lang]['howto.title']));
     const controls = dict[lang]['howto.controls'].split('\n');
     check(`How to play: four control lines (${lang})`, controls.length === 4 && how.includes('Shift') && how.includes('← →') && how.includes('Space') && how.includes('Esc'));
+    check(`How to play: the archive photo line (${lang})`, controls[2] === { en: 'Archive photo: Space (3 per night, 3 seconds each)', ja: '昼の記録：Space（一晩に3回、3秒ずつ）' }[lang] && how.includes(controls[2]), controls[2]);
     check(`How to play: Sticky Keys note (${lang})`, how.includes('Shift') && how.includes(dict[lang]['howto.sticky'].slice(0, 20)));
     check(`pause shows the same board (${lang})`, /howtoHtml\('small'\)/.test(readFileSync(join(ROOT, 'src/screens.js'), 'utf8')));
   }
@@ -1735,22 +1737,87 @@ section('pacing / clarity');
     const spawny = { ...n1, scripted: [], spawnMin: 0.5, spawnMax: 0.5, maxActive: 99, theoryRatio: 0 };
     const a = makeNight(3, spawny, 1e5);
     a.startArchive('triassic');
-    const evs = run(a, 29, 'triassic');
-    check('photo held: the clock runs', Math.abs(a.t - 29) < 1e-6 && a.isArchive('triassic'));
-    check('photo held: nothing appears in that room', evs.filter((e) => e.type === 'spawn' && e.room === 'triassic').length === 0);
-    check('photo held: other rooms get anomalies', evs.some((e) => e.type === 'spawn' && e.room !== 'triassic'));
+    const evs = run(a, n1.photoSeconds - 0.1, 'triassic');
+    check('photo on screen: the clock runs', Math.abs(a.t - (n1.photoSeconds - 0.1)) < 1e-6 && a.isArchive('triassic'));
+    check('photo on screen: nothing appears in that room', evs.filter((e) => e.type === 'spawn' && e.room === 'triassic').length === 0);
+    check('photo on screen: other rooms get anomalies', evs.some((e) => e.type === 'spawn' && e.room !== 'triassic'));
     const b = quietNight(35);
     b.force('trex-upright');
+    b.force('coelo-flip');
+    run(b, AT.absent - 1, 'corridor');
     b.startArchive('triassic');
-    run(b, AT.absent + 1, 'triassic');
-    check('photo held: an exhibit elsewhere still comes down', b.engine.stageOf('trex-upright') === 'absent');
+    run(b, 2, 'triassic');
+    check('photo on screen: an exhibit elsewhere still comes down', b.engine.stageOf('trex-upright') === 'absent' && b.isArchive('triassic'));
+    check('photo on screen: the room in the photo counts as watched (its anomaly stays)', b.engine.isActive('coelo-flip') && b.engine.stageOf('coelo-flip') === 'anomaly');
+  }
+  {
+    // one press: photoSeconds of the photo, then the live feed by itself; one use spent as it starts
+    const night = quietNight(38);
+    night.force('coelo-flip');
+    check('3 uses at the start of the night', night.photosLeft === 3 && night.archiveUses === 0);
+    check('one press: the photo starts, one use spent', night.startArchive('triassic') && night.isArchive('triassic') && night.photosLeft === 2);
+    check('time bar full as it starts', Math.abs(night.archiveShare - 1) < 1e-9);
+    run(night, 1.5, 'triassic');
+    check('time bar halfway at 1.5 s', Math.abs(night.archiveShare - 0.5) < 0.02, night.archiveShare);
+    check('pressed again while on screen: nothing (no use, no longer)', night.startArchive('triassic') === false && night.photosLeft === 2 && Math.abs(night.archiveLeft - 1.5) < 0.02);
+    check('no report while the photo is on screen', night.report('triassic', 'coelophysis') === 'archive' && night.found === 0);
+    const ev = run(night, 1.4, 'triassic');
+    check('still on just before 3 s', night.isArchive('triassic') && !ev.some((e) => e.type === 'archiveEnd'));
+    const end = run(night, 0.2, 'triassic');
+    check('after 3 s: back to the live feed by itself', !night.isArchive('triassic') && night.archiveRoom === null && end.some((e) => e.type === 'archiveEnd') && night.archiveShare === 0);
+    check('after it: the report goes through', night.report('triassic', 'coelophysis') === 'fixed');
+    // fourth press: nothing
+    check('second use', night.startArchive('triassic') && night.photosLeft === 1);
+    run(night, 3.1, 'triassic');
+    check('third use', night.startArchive('jurassic') && night.photosLeft === 0);
+    run(night, 3.1, 'jurassic');
+    check('fourth press: no photo', night.startArchive('triassic') === false && !night.isArchive('triassic') && night.photosLeft === 0 && night.archiveUses === 3);
+    check('duty: 3 uses this night', night.duty.archiveUses === 3);
+    // a new night (or the same night played again) starts with 3 again
+    check('next night / retry: 3 again', makeNight(38, nightConfig(2)).photosLeft === 3 && quietNight(38).photosLeft === 3);
+  }
+  {
+    // where it cannot be used, nothing is spent; switching cameras ends it, the use is not given back
+    const night = quietNight(39);
+    check('CAM 6: no photo, no use spent', night.startArchive('corridor') === false && night.photosLeft === 3);
+    night.forceSignalLoss('jurassic', 5);
+    check('NO SIGNAL: no photo, no use spent', night.startArchive('jurassic') === false && night.photosLeft === 3);
+    night.startArchive('triassic');
+    run(night, 0.5, 'seasky');
+    check('switching cameras ends the photo, the use stays spent', night.archiveRoom === null && night.photosLeft === 2);
+    const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+    check('main.js: paused -> pressing does nothing (canControl)', /function pressArchive\(\) \{[\s\S]{0,120}!canControl\(\)/.test(main));
+    check('main.js: camera switch ends the photo', /function selectCam[\s\S]{0,300}game\.night\.stopArchive\(\)/.test(main));
+  }
+  {
+    // the button: uses left, greyed when none are left or where it cannot be used
+    const night = quietNight(41);
+    for (const lang of ['en', 'ja']) {
+      setLang(lang);
+      const s = archiveButtonState(night, 'triassic');
+      check(`button text with 3 left (${lang})`, s.text === { en: 'Archive photo — 3 left', ja: '昼の記録　残り 3' }[lang] && !s.off && !s.on, s.text);
+      check(`button: no "hold" in it (${lang})`, !/hold|長押し/i.test(dict[lang]['hud.archive']));
+    }
+    setLang('ja');
+    night.startArchive('triassic');
+    const on = archiveButtonState(night, 'triassic');
+    check('button while shown: pressed, 2 left', on.on && !on.off && on.text === '昼の記録　残り 2');
+    check('button on CAM 6: greyed', archiveButtonState(night, 'corridor').off);
+    night.stopArchive();
+    night.startArchive('triassic');
+    night.stopArchive();
+    night.startArchive('triassic');
+    night.stopArchive();
+    const zero = archiveButtonState(night, 'triassic');
+    check('button with none left: greyed, 残り 0', zero.off && !zero.on && zero.text === '昼の記録　残り 0', zero.text);
+    setLang('en');
   }
   {
     // not on CAM 6, not with NO SIGNAL, not while locked; it ends when the camera changes or fails
     const night = quietNight(36);
     check('photo: not on the corridor camera', !night.canArchive('corridor') && night.startArchive('corridor') === false && night.archiveRoom === null);
     night.forceSignalLoss('jurassic', 5);
-    check('photo: not with NO SIGNAL', night.startArchive('jurassic') === false);
+    check('photo: not with NO SIGNAL', night.startArchive('jurassic') === false && night.photosLeft === 3);
     check('photo: other rooms fine meanwhile', night.startArchive('triassic') === true);
     run(night, 0.25, 'seasky');
     check('photo ends when the room on screen changes', night.archiveRoom === null);
@@ -1760,7 +1827,7 @@ section('pacing / clarity');
     check('photo ends when that camera loses its signal', night.archiveRoom === null && ev.some((e) => e.type === 'archiveEnd'));
     const l = quietNight(37);
     l.report('triassic', 'coelophysis');
-    check('photo: not while the cameras are locked', l.locked && l.startArchive('triassic') === false);
+    check('photo: not while the cameras are locked', l.locked && l.startArchive('triassic') === false && l.photosLeft === 3);
   }
   {
     // the monitor's photo look: label top left, no REC / scanlines, grey not blue-green
@@ -1769,9 +1836,11 @@ section('pacing / clarity');
     check('photo css: grey tint instead of the camera colour', /\.feed\.archive \.tint \{ background: #d8d6cc/.test(css) && /\.feed\.archive \{[^}]*--art-tone: sepia\(0\.08\)/.test(css));
     check('photo label text', dict.ja['osd.archive'] === '記録写真' && dict.en['osd.archive'] === 'ARCHIVE PHOTO');
     const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
-    check('main.js: Space held -> photo, released -> off', /code === 'Space'[\s\S]{0,200}setArchive\(true\)/.test(main) && /addEventListener\('keyup'[\s\S]{0,200}setArchive\(false\)/.test(main));
+    check('main.js: one Space press -> photo, key repeat does not press again', /code === 'Space'[\s\S]{0,300}if \(!e\.repeat\) pressArchive\(\)/.test(main));
+    check('main.js: letting go of Space does not end the photo', !/setArchive/.test(main) && !/addEventListener\('keyup'[\s\S]{0,200}stopArchive/.test(main));
     const cam = readFileSync(join(ROOT, 'src/camera.js'), 'utf8');
-    check('camera.js: the button works while pressed (pointerdown / pointerup)', /addEventListener\('pointerdown', press\)/.test(cam) && /'pointerup'/.test(cam) && /'pointercancel'/.test(cam));
+    check('camera.js: the button works with one click (tap), no hold', /archiveBtn\.addEventListener\('click'[\s\S]{0,120}onArchive\(\)/.test(cam) && !/'pointerup'|'pointerdown'/.test(cam));
+    check('camera.js: time bar by the ARCHIVE PHOTO label', /osd-archive"><span class="osd-archive-label"><\/span><span class="archive-time"><span class="archive-time-fill">/.test(cam) && /\.archive-time-fill \{[^}]*height/.test(css));
   }
 }
 {
@@ -1810,7 +1879,7 @@ section('ending closure');
     }
     return night;
   };
-  const fullTotals = { found: 1, missed: 2, falseReports: 3, retries: 4, archiveSeconds: 5 };
+  const fullTotals = { found: 1, missed: 2, falseReports: 3, retries: 4, archiveUses: 5 };
   const arch = (n) => ({ n, total: cards.length });
   for (const lang of ['en', 'ja']) {
     setLang(lang);
@@ -1829,7 +1898,7 @@ section('ending closure');
   check('TRUE ENDING / Night Shift', dict.en['ending.true'] === 'TRUE ENDING' && dict.ja['ending.true'] === 'TRUE ENDING' && dict.en['ending.true.name'] === 'Night Shift' && dict.ja['ending.true.name'] === '夜勤');
 
   // the duty record follows what was played: one night as a headless run
-  // spec: { fix: plain anomalies fixed, wrong: wrong reports, hold: seconds of the daytime record, miss: plain anomalies left to fade, fail }
+  // spec: { fix: plain anomalies fixed, wrong: wrong reports, photo: uses of the daytime record, miss: plain anomalies left to fade, fail }
   const playDuty = (spec) => {
     const night = makeNight(31, quiet, 200);
     if (spec.fail) {
@@ -1837,10 +1906,9 @@ section('ending closure');
       run(night, AT.failed + 1, 'triassic');
       return night;
     }
-    if (spec.hold) {
+    for (let i = 0; i < (spec.photo || 0); i++) {
       night.startArchive('jurassic');
-      run(night, spec.hold, 'jurassic');
-      night.stopArchive();
+      run(night, n1.photoSeconds + 0.1, 'jurassic');
     }
     const fixes = ['coelo-flip', 'raptor-dup', 'ptera-vanish'].slice(0, spec.fix);
     for (const id of fixes) {
@@ -1859,13 +1927,13 @@ section('ending closure');
   const saved = normalize(null);
   const plan = [
     // night, attempts in order
-    [1, [{ fix: 2, wrong: 0, hold: 3, miss: 0 }]],
-    [2, [{ fail: true }, { fail: true }, { fix: 1, wrong: 1, hold: 0, miss: 1 }]],
-    [3, [{ fix: 3, wrong: 2, hold: 1.5, miss: 2 }, { fail: true }, { fix: 1, wrong: 0, hold: 2, miss: 0 }]], // played again later: the last clear counts
-    [4, [{ fix: 0, wrong: 0, hold: 0, miss: 1 }]],
-    [5, [{ fail: true }, { fix: 2, wrong: 1, hold: 4, miss: 0 }]],
+    [1, [{ fix: 2, wrong: 0, photo: 3, miss: 0 }]],
+    [2, [{ fail: true }, { fail: true }, { fix: 1, wrong: 1, photo: 0, miss: 1 }]],
+    [3, [{ fix: 3, wrong: 2, photo: 3, miss: 2 }, { fail: true }, { fix: 1, wrong: 0, photo: 1, miss: 0 }]], // played again later: the last clear counts
+    [4, [{ fix: 0, wrong: 0, photo: 0, miss: 1 }]],
+    [5, [{ fail: true }, { fix: 2, wrong: 1, photo: 3, miss: 0 }]],
   ];
-  const want = { found: 0, missed: 0, falseReports: 0, retries: 0, archiveSeconds: 0 };
+  const want = { found: 0, missed: 0, falseReports: 0, retries: 0, archiveUses: 0 };
   let states = [];
   for (const [no, attempts] of plan) {
     let last = null;
@@ -1883,19 +1951,20 @@ section('ending closure');
     want.found += last.fix;
     want.missed += last.miss;
     want.falseReports += last.wrong;
-    want.archiveSeconds += last.hold;
+    want.archiveUses += last.photo;
   }
-  want.archiveSeconds = Math.round(want.archiveSeconds);
   const wantStates = plan.flatMap(([no, a]) => a.map((s) => `${no}:${s.fail ? 'failed' : 'cleared'}`)).join();
   check('duty runs: cleared / lost as planned', states.join() === wantStates, states.join());
-  check('daytime record seconds are counted by the night', Math.abs(playDuty({ fix: 0, wrong: 0, hold: 3, miss: 0 }).archiveSeconds - 3) < 0.05);
+  check('daytime record uses are counted by the night (at most 3)', playDuty({ fix: 0, wrong: 0, photo: 2, miss: 0 }).duty.archiveUses === 2 && playDuty({ fix: 0, wrong: 0, photo: 5, miss: 0 }).duty.archiveUses === 3);
+  check('five nights: at most 15 uses', want.archiveUses === 7 && LAST_NIGHT * n1.photoUses === 15);
   const got = dutyTotals(saved, LAST_NIGHT);
   check('duty record totals match the play (last clear counts, retries added up)', JSON.stringify(got) === JSON.stringify(want), `${JSON.stringify(got)} vs ${JSON.stringify(want)}`);
   check('night 3: the numbers of the last clear', saved.nightStats[3].found === 1 && saved.nightStats[3].falseReports === 0 && saved.nightStats[3].fails === 1, JSON.stringify(saved.nightStats[3]));
   check('the save survives JSON', JSON.stringify(dutyTotals(normalize(JSON.parse(JSON.stringify(saved))), LAST_NIGHT)) === JSON.stringify(want));
   setLang('en');
   const sheet = dutyHtml(got, arch(10));
-  check('duty sheet shows each number', [`<dd>${want.found}</dd>`, `<dd>${want.missed}</dd>`, `<dd>${want.falseReports}</dd>`, `<dd>${want.retries}</dd>`, `<dd>${want.archiveSeconds} s</dd>`, `<dd>10 / 10</dd>`].every((s) => sheet.includes(s)), sheet);
+  check('duty sheet shows each number', [`<dd>${want.found}</dd>`, `<dd>${want.missed}</dd>`, `<dd>${want.falseReports}</dd>`, `<dd>${want.retries}</dd>`, `<dd>${want.archiveUses}</dd>`, `<dd>10 / 10</dd>`].every((s) => sheet.includes(s)), sheet);
+  check('duty sheet: "Archive photos used" / 昼の記録を使った回数', sheet.includes('<dt>Archive photos used</dt><dd>7</dd>') && dict.ja['duty.archiveUses'] === '昼の記録を使った回数' && !('duty.archiveTime' in dict.en) && !('duty.archiveTime' in dict.ja));
   check('duty sheet: no ranks', !/\b[SABC] rank|rank|評価/i.test(sheet + dict.en['duty.title'] + dict.ja['duty.title']));
   check('main.js keeps the duty record', /recordClear\(saved, n\.number, n\.duty\)/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')) && /recordFail\(saved, n\.number\)/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')));
 
@@ -1913,6 +1982,18 @@ section('ending closure');
       html = e.message;
     }
     check(`old save ${JSON.stringify(old)}: duty record with "—"`, ok, html);
+  }
+  {
+    // a save of the version that kept seconds of the photo: the other numbers stay, only the photo row is "—"
+    const oldStats = {};
+    for (let n = 1; n <= LAST_NIGHT; n++) oldStats[n] = { found: 2, missed: 1, falseReports: 0, archiveSeconds: 12.5, fails: n === 2 ? 1 : 0 };
+    const tot = dutyTotals(normalize({ nightStats: oldStats }), LAST_NIGHT);
+    setLang('en');
+    const html = dutyHtml(tot, arch(4));
+    check('save with seconds only: photo uses "—", the rest counted', tot.archiveUses === null && tot.found === 10 && tot.retries === 1 && html.includes('<dt>Archive photos used</dt><dd>—</dd>') && html.includes('<dd>10</dd>'), JSON.stringify(tot));
+    const mixed = normalize({ nightStats: JSON.parse(JSON.stringify(oldStats)) });
+    recordClear(mixed, 3, { found: 1, missed: 0, falseReports: 0, archiveUses: 2 });
+    check('one night cleared again: its seconds replaced by uses, total still "—" while others have seconds', mixed.nightStats[3].archiveUses === 2 && !('archiveSeconds' in mixed.nightStats[3]) && dutyTotals(mixed, LAST_NIGHT).archiveUses === null);
   }
   check('one night without numbers -> "—" (no partial sums)', dutyTotals({ nightStats: { ...saved.nightStats, 4: { fails: 1 } } }, LAST_NIGHT).found === null);
 

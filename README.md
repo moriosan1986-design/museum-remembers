@@ -22,7 +22,7 @@ You are the night guard. The in-game *How to play* is the museum's posted rules,
 What "wrong" can mean is for you to find out (the security log of each night drops a hint or two).
 
 - A night is 0:00 to 6:00 AM in game time (2 minutes). The side panel counts down to dawn; the game clock is on the camera feed, next to REC.
-- Hold **Day record** (or Space) to see the room on screen as it should look and compare (not on CAM 6 / NO SIGNAL; the clock keeps running and you cannot report meanwhile).
+- Press **Archive photo** (or Space) once to see the room on screen as it should look for 3 seconds and compare. Only 3 per night (back to 3 each night and when a night is played again), so keep it for when you are not sure. Not on CAM 6 / NO SIGNAL / while paused (nothing is used up then); the clock keeps running, you cannot report meanwhile, and switching cameras ends it.
 - Click (or tap) a changed exhibit and choose **Report** to set it right.
 - A wrong report locks the cameras for 5 seconds while the system verifies.
 - An exhibit left changed for too long steps down from its pedestal, then appears in the corridor outside the security room (CAM 6) and comes closer. Report its shadow in the corridor to send it back. If it reaches the door and gets in, the night is lost.
@@ -38,7 +38,7 @@ What "wrong" can mean is for you to find out (the security log of each night dro
 | Previous / next camera | Left Shift / Right Shift, ← / →, A / D |
 | Jump to a camera | 1–6, or click the camera list |
 | Report | Click / tap an exhibit |
-| Day record (compare) | Hold Space, or hold the button |
+| Archive photo (compare, 3 per night, 3 s each) | Press Space, or click / tap the button |
 | Pause | Esc |
 
 On Windows, pressing Shift five times may open the Sticky Keys dialog. If it appears, choose "No", or use the ← → keys.

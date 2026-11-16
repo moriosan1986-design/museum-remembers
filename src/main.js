@@ -193,7 +193,7 @@ const monitor = new Monitor(screens.monitor, {
   onReport: (exId) => report(exId),
   onChoose: (c) => choose(c),
   onPause: () => setPaused(true),
-  onArchive: (on) => setArchive(on),
+  onArchive: () => pressArchive(),
 });
 
 // Night events -> sounds (or, with no sound, the waveform mark)
@@ -300,7 +300,7 @@ function playEnding(choice, opts) {
 }
 
 // ?ending=1 | 2 | true: that ending right away, with sample numbers. The save is not touched.
-const DEBUG_TOTALS = { found: 38, missed: 4, falseReports: 3, retries: 2, archiveSeconds: 41 };
+const DEBUG_TOTALS = { found: 38, missed: 4, falseReports: 3, retries: 2, archiveUses: 9 };
 function showDebugEnding(which) {
   const full = which === 'true';
   playEnding(full ? 'restore' : which, {
@@ -341,22 +341,18 @@ function canControl() {
 function selectCam(i) {
   if (!canControl() || game.night.locked) return;
   if (i < 0 || i >= rooms.length) return;
-  if (i !== game.cam) sound.onCamSwitch();
-  // still holding the daytime record: it follows to the new camera (where it can be used)
-  const held = game.night.stopArchive();
+  if (i !== game.cam) {
+    sound.onCamSwitch();
+    game.night.stopArchive(); // switching cameras ends the daytime record photo (the use is not given back)
+  }
   game.cam = i;
-  if (held) game.night.startArchive(rooms[i].id);
 }
 
-// Daytime record photo: on while the button / Space is held
-function setArchive(on) {
+// Daytime record photo: one press (button / Space) shows it for photoSeconds and spends one use.
+// Pressing again while it is on screen, or where it cannot be used, does nothing.
+function pressArchive() {
   const night = game.night;
-  if (!night) return;
-  if (!on) {
-    night.stopArchive();
-    return;
-  }
-  if (!canControl() || night.archiveRoom !== null) return;
+  if (!night || !canControl() || night.archiveRoom !== null) return;
   if (night.startArchive(rooms[game.cam].id)) {
     monitor.closePopup();
     sound.onCamSwitch(); // a short click, like the camera switch
@@ -494,9 +490,10 @@ window.addEventListener('keydown', (e) => {
   if (game.paused) return;
   const code = e.code;
   if (code === 'Space') {
-    // held: daytime record (also keeps a focused button from being pressed by Space)
+    // one press: daytime record (also keeps a focused button from being pressed by Space).
+    // Key repeat while held down does not spend more uses.
     e.preventDefault();
-    if (!e.repeat) setArchive(true);
+    if (!e.repeat) pressArchive();
     return;
   }
   if (code === 'ShiftLeft' || code === 'ShiftRight') {
@@ -514,13 +511,10 @@ window.addEventListener('keydown', (e) => {
   e.preventDefault();
 });
 
+// a focused button must not be clicked by letting go of Space either
 window.addEventListener('keyup', (e) => {
-  if (e.code !== 'Space') return;
-  if (game.screen === 'monitor') e.preventDefault();
-  setArchive(false);
+  if (e.code === 'Space' && game.screen === 'monitor') e.preventDefault();
 });
-// letting go outside the window / switching apps ends the photo too
-window.addEventListener('blur', () => setArchive(false));
 
 document.addEventListener('visibilitychange', () => {
   audio.setHidden(document.hidden);

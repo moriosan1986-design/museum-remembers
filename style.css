@@ -345,9 +345,9 @@ button { font: inherit; color: inherit; }
 .side .warn-body { min-height: 58px; padding: 6px 10px; font-size: 14px; }
 .side .btn.small { padding: 6px 12px; font-size: 15px; }
 
-/* daytime record button (held) */
+/* daytime record button (one press: a few seconds of the photo; uses left on it) */
 .archive-photo-btn {
-  touch-action: none;
+  touch-action: manipulation;
   -webkit-touch-callout: none;
   background: #26352f;
   border-color: #8fb7a8;
@@ -382,6 +382,9 @@ button { font: inherit; color: inherit; }
 /* daytime record photo on the feed: no REC, no scanlines / camera colour, a light grey photo look */
 .osd-archive { left: 24px; display: none; color: #f4f2ea; letter-spacing: 0.12em; }
 .feed.archive .osd-archive { display: block; }
+/* the photo's time left: a thin bar by the label, shrinking to nothing over photoSeconds */
+.osd-archive .archive-time { display: inline-block; vertical-align: middle; width: 64px; height: 3px; margin-left: 12px; background: rgba(244, 242, 234, 0.2); overflow: hidden; }
+.osd-archive .archive-time-fill { display: block; width: 0; height: 100%; background: #f4f2ea; }
 .feed.archive .osd-cam { top: 48px; font-size: 16px; }
 .feed.archive .osd-rec, .feed.archive .scanlines, .feed.archive .noise-fx, .feed.archive .cue { display: none; }
 .feed.archive { cursor: default; --art-saturate: 0.35; --art-dim: 0.95; --art-lit: 1.05; --art-tone: sepia(0.08); }

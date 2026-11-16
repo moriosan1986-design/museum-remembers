@@ -398,7 +398,7 @@ export class Monitor {
       `<div class="darkness"></div><div class="tint"></div><div class="scanlines"></div><div class="vignette"></div>` +
       `<div class="noise-fx"></div>` +
       `<div class="osd osd-cam"></div>` +
-      `<div class="osd osd-archive"></div>` +
+      `<div class="osd osd-archive"><span class="osd-archive-label"></span><span class="archive-time"><span class="archive-time-fill"></span></span></div>` +
       `<div class="osd osd-missing"></div>` +
       `<div class="osd osd-rec"><span class="rec-dot"></span><span class="rec-text">REC</span> <span class="rec-time"></span></div>` +
       `<div class="nosignal-fx"><div class="nosignal-text"></div></div>` +
@@ -435,7 +435,8 @@ export class Monitor {
     this.tipEl = q('.tip');
     this.cueEl = q('.cue');
     this.missingEl = q('.osd-missing');
-    this.archiveEl = q('.osd-archive');
+    this.archiveEl = q('.osd-archive-label');
+    this.archiveFill = q('.archive-time-fill');
     this.archiveBtn = q('.archive-photo-btn');
     this.dawnFill = q('.dawn-fill');
     this.hud = {
@@ -455,21 +456,11 @@ export class Monitor {
       b.addEventListener('click', () => this.cb.onStep(Number(b.dataset.step))),
     );
     q('.pause-btn').addEventListener('click', () => this.cb.onPause());
-    // Daytime record: only while pressed (mouse button / finger held down)
-    const press = (e) => {
+    // Daytime record: one click (tap) shows the photo for a few seconds (main.js decides if it can)
+    this.archiveBtn.addEventListener('click', (e) => {
       e.preventDefault();
-      if (this.archiveBtn.setPointerCapture && e.pointerId !== undefined) {
-        try {
-          this.archiveBtn.setPointerCapture(e.pointerId);
-        } catch {
-          /* not capturable: release still comes from pointerup / pointerleave */
-        }
-      }
-      this.cb.onArchive(true);
-    };
-    const release = () => this.cb.onArchive(false);
-    this.archiveBtn.addEventListener('pointerdown', press);
-    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture', 'pointerleave']) this.archiveBtn.addEventListener(type, release);
+      this.cb.onArchive();
+    });
     this.archiveBtn.addEventListener('contextmenu', (e) => e.preventDefault()); // long press on phones
     this.tipEl.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -508,7 +499,7 @@ export class Monitor {
     this.root.querySelector('.nosignal-text').textContent = t('osd.noSignal');
     this.missingEl.textContent = t('osd.missing');
     this.archiveEl.textContent = t('osd.archive');
-    this.archiveBtn.textContent = t('hud.archive');
+    // the button text (uses left) is set in update()
     this.root.querySelector('.dawn-label').textContent = t('hud.untilDawn');
     this.lastKey = '';
   }
@@ -753,14 +744,30 @@ export class Monitor {
       if (locked) this.closePopup();
     }
 
-    // the daytime record button: pressed look while shown, greyed where it cannot be used (CAM 6, NO SIGNAL…)
-    const canArchive = archive || (night.canArchive ? night.canArchive(room.id) : false);
-    const btnState = `${archive ? 'on' : ''}:${canArchive ? '' : 'off'}`;
+    // the daytime record button: uses left, pressed look while shown,
+    // greyed where it cannot be used (CAM 6, NO SIGNAL…) or when none are left
+    const st = archiveButtonState(night, room.id);
+    const btnState = `${st.text}:${st.on ? 'on' : ''}:${st.off ? 'off' : ''}`;
     if (c.archiveBtn !== btnState) {
       c.archiveBtn = btnState;
-      this.archiveBtn.classList.toggle('pressed', archive);
-      this.archiveBtn.classList.toggle('off', !canArchive);
-      this.archiveBtn.setAttribute('aria-disabled', String(!canArchive));
+      this.archiveBtn.textContent = st.text;
+      this.archiveBtn.classList.toggle('pressed', st.on);
+      this.archiveBtn.classList.toggle('off', st.off);
+      this.archiveBtn.setAttribute('aria-disabled', String(st.off));
+    }
+    // the thin bar by ARCHIVE PHOTO: the photo's time left, shrinking to nothing
+    const share = archive ? `${(Math.round(night.archiveShare * 1000) / 10).toFixed(1)}%` : '0.0%';
+    if (c.archiveFill !== share) {
+      c.archiveFill = share;
+      this.archiveFill.style.width = share;
     }
   }
+}
+
+// The daytime record button for the room on screen: { text, on (photo shown), off (cannot be pressed) }
+export function archiveButtonState(night, roomId) {
+  const on = night.isArchive ? night.isArchive(roomId) : false;
+  const left = night.photosLeft ?? 0;
+  const usable = !on && left > 0 && (night.canArchive ? night.canArchive(roomId) : false);
+  return { text: t('hud.archive', { n: left }), on, off: !on && !usable };
 }
