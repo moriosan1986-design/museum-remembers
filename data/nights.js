@@ -124,7 +124,7 @@ export const nights = [
     types: [...ANOMALY_TYPES],
     noise: { everyMin: 8, everyMax: 16, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 25, everyMax: 45, durMin: 3, durMax: 6 },
-    fixtures: [{ room: 'preplab', exhibit: { id: 'guard-plaque', nameKey: 'ex.guardPlaque', x: 38, y: 46, w: 12, kind: 'plaque' } }],
+    fixtures: [{ room: 'preplab', exhibit: { id: 'guard-plaque', nameKey: 'ex.guardPlaque', x: 30, y: 46, w: 12, kind: 'plaque' } }],
     finale: { hour: 5.5, room: 'cretaceous', exhibit: 'trex', look: 'trex-unknown' },
   },
 ];

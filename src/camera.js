@@ -1,6 +1,7 @@
 // Monitor screen: the camera feed (room + exhibits + CCTV look) and the side panel.
 
-import { t, dict } from './i18n.js';
+import { t, dict, getLang } from './i18n.js';
+import { anomalies } from '../data/anomalies.js';
 import { silhouetteSvg, VIEW_W, VIEW_H } from './silhouettes.js';
 import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc } from '../data/art-manifest.js';
 import { SHADOW } from './anomaly-engine.js';
@@ -82,14 +83,13 @@ function figureInner(fa) {
 
 // ---------- layout (feed pixels). The CSS draws the same boxes; the tests check them. ----------
 export const FEED = { w: 1000, h: 720 };
-export const PLAQUE_H = 29; // margin 6 + padding / border / one line of 13 px text
 export const PEDESTAL_H = 16;
 const SIL_RATIO = VIEW_H / VIEW_W;
 const DEFAULT_FOOT = 0.06;
 const DEFAULT_HEAD = 0.06;
 const HIT_INSET = 0.04; // the art's clickable area leaves this much of the width on each side
 // Depth: further back (smaller y) is darker. Tune here.
-export const DEPTH = { farY: 78, nearY: 97, farShade: 0.72 };
+export const DEPTH = { farY: 74, nearY: 93, farShade: 0.72 };
 
 export function depthShade(ex) {
   if (typeof ex.shade === 'number') return ex.shade;
@@ -97,38 +97,174 @@ export function depthShade(ex) {
   return Math.round((DEPTH.farShade + (1 - DEPTH.farShade) * k) * 100) / 100;
 }
 
-// Rough plaque width: the longer of the English / Japanese text
-export function plaqueWidth(labelKey) {
-  const en = (dict.en[labelKey] || labelKey).length * 7.4;
-  const ja = [...(dict.ja[labelKey] || '')].reduce((s, c) => s + (c.charCodeAt(0) > 0xff ? 13 : 7.4), 0);
-  return Math.ceil(Math.max(en, ja) + 18);
+// The plaque rail: one band at the bottom of the feed holding every plaque (style.css .rail-*).
+//   h      : band height, share of the feed height
+//   plaqueH: one plaque (12 px text, line 16 px + padding 2 + border 1, top and bottom)
+//   gap    : at least this share of the feed width between two plaques
+//   edge   : px kept free at the left / right end of the feed
+export const RAIL = { h: 0.07, plaqueH: 22, gap: 0.005, edge: 6 };
+export const RAIL_TOP = FEED.h * (1 - RAIL.h);
+const PLAQUE_PAD = 14; // padding 6 + border 1, left and right
+
+// Estimated width of a text at 12 px: full-width characters 1 em, capitals / digits a bit wider than the rest
+export function textWidth(s) {
+  let w = 0;
+  for (const c of String(s)) {
+    if (c.charCodeAt(0) > 0xff) w += 12.5;
+    else if (/[A-Z0-9]/.test(c)) w += 8.2;
+    else w += 6.9;
+  }
+  return w;
 }
 
-// Boxes of one view item: { figure, hit, plaque, z }, each { x0, y0, x1, y1 } in feed pixels
+// Width of a rail plaque with this text (in the language shown now, or lang)
+export function plaqueWidth(labelKey, lang = getLang()) {
+  const s = (dict[lang] && dict[lang][labelKey]) || dict.en[labelKey] || labelKey;
+  return Math.ceil(textWidth(s) + PLAQUE_PAD);
+}
+
+// Every text an exhibit's plaque can show (its name, and what a "plaque rewritten" anomaly makes it read).
+// The rail keeps room for the longest, so a rewritten plaque stays where it was.
+function plaqueKeys(ex) {
+  const keys = [ex.nameKey];
+  for (const a of anomalies) if (a.exhibit === ex.id && a.effect.type === 'label') keys.push(a.effect.labelKey);
+  return keys;
+}
+
+// The wall plaque (night 5 guard plaque): stays on the wall, its own box (12 px, line 1.4, 1-2 lines)
+function wallPlaqueBox(it) {
+  const { ex } = it;
+  const cx = ((ex.x + it.dx) / 100) * FEED.w;
+  const bottom = ((ex.y + it.dy) / 100) * FEED.h;
+  let w = 0;
+  let lines = 1;
+  for (const lang of ['en', 'ja']) {
+    const ls = String(dict[lang][it.labelKey] || it.labelKey).split('\n');
+    lines = Math.max(lines, ls.length);
+    w = Math.max(w, ...ls.map(textWidth));
+  }
+  w = Math.ceil(w + 18);
+  const h = lines * 12 * 1.4 + 8;
+  return { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom };
+}
+
+// Boxes of one view item, each { x0, y0, x1, y1 } in feed pixels:
+//   figure: the picture / silhouette element, hit: its clickable area,
+//   body  : what is drawn (model, silhouette, pedestal; for pictures from the top of the picture down to the
+//           drawn pedestal), anchor: { x, y } where its plaque's leader line ends (bottom of the pedestal /
+//           lower end of a hung model), z: depth
+//   wall plaque: { figure: null, hit, plaque, body, z }
 export function exhibitLayout(it, m = art) {
   const { ex } = it;
   const W = (ex.w / 100) * FEED.w;
   const cx = ((ex.x + it.dx) / 100) * FEED.w;
   const bottom = ((ex.y + it.dy) / 100) * FEED.h;
-  const pw = plaqueWidth(it.labelKey);
-  const plaque = { x0: cx - pw / 2, x1: cx + pw / 2, y0: bottom - PLAQUE_H + 6, y1: bottom };
   const z = exhibitZ(it);
-  if (ex.kind === 'plaque') return { figure: null, hit: plaque, plaque, z };
+  if (ex.kind === 'plaque') {
+    const plaque = wallPlaqueBox(it);
+    return { figure: null, hit: plaque, plaque, body: plaque, z };
+  }
+  const anchor = { x: cx, y: bottom };
   const fa = figureArt(ex, it, m);
   const ped = showsPedestal(it, m) && fa.kind !== 'art' ? PEDESTAL_H : 0; // on art it overlaps the picture
   if (fa.kind === 'art') {
     const foot = ex.foot ?? DEFAULT_FOOT;
     const head = ex.head ?? DEFAULT_HEAD;
-    const y0 = bottom - PLAQUE_H - W * (1 - foot);
+    const y0 = bottom - W * (1 - foot);
     const figure = { x0: cx - W / 2, x1: cx + W / 2, y0, y1: y0 + W };
     const hit = { x0: figure.x0 + W * HIT_INSET, x1: figure.x1 - W * HIT_INSET, y0: y0 + W * head, y1: y0 + W * (1 - foot) };
-    return { figure, hit, plaque, z, art: true };
+    const body = { x0: figure.x0, x1: figure.x1, y0, y1: bottom };
+    return { figure, hit, body, anchor, z, art: true };
   }
   const h = W * SIL_RATIO;
-  const y0 = bottom - PLAQUE_H - ped - h;
+  const y0 = bottom - ped - h;
   const figure = { x0: cx - W / 2, x1: cx + W / 2, y0, y1: y0 + h };
   // the whole exhibit box takes clicks
-  return { figure, hit: { x0: figure.x0, x1: figure.x1, y0, y1: bottom - PLAQUE_H }, plaque, z, art: false };
+  const body = { x0: figure.x0, x1: figure.x1, y0, y1: bottom };
+  return { figure, hit: { ...body }, body, anchor, z, art: false };
+}
+
+// Where the plaques of these view items sit on the rail (wall plaques are not on it).
+// Each plaque goes under its exhibit (left to right in the same order, a copy right after its original);
+// plaques that would touch are pushed apart (at least RAIL.gap apart) and kept inside the feed.
+// Returns [{ it, x0, x1, y0, y1, anchor }] in rail order.
+export function railLayout(items, m = art) {
+  const gap = RAIL.gap * FEED.w;
+  const y0 = RAIL_TOP + (FEED.h - RAIL_TOP - RAIL.plaqueH) / 2;
+  const list = items
+    .map((it, i) => ({ it, i }))
+    .filter(({ it }) => it.ex.kind !== 'plaque')
+    .map(({ it, i }) => {
+      const { anchor } = exhibitLayout(it, m);
+      const w = plaqueWidth(it.labelKey);
+      const slot = Math.max(w, ...plaqueKeys(it.ex).map((k) => plaqueWidth(k)));
+      return { it, i, anchor, w, slot, off: 0 };
+    })
+    .sort((a, b) => a.anchor.x - b.anchor.x || (a.it.copy ? 1 : 0) - (b.it.copy ? 1 : 0) || a.i - b.i);
+  // runs of plaques that touch, each centred on its exhibits as well as it can
+  const place = (b) => {
+    let off = 0;
+    let s = 0;
+    for (const p of b.items) {
+      p.off = off + p.slot / 2;
+      s += p.anchor.x - p.off;
+      off += p.slot + gap;
+    }
+    b.w = off - gap;
+    b.x0 = Math.max(RAIL.edge, Math.min(FEED.w - RAIL.edge - b.w, s / b.items.length));
+  };
+  const blocks = [];
+  for (const p of list) {
+    const b = { items: [p] };
+    place(b);
+    blocks.push(b);
+    while (blocks.length > 1) {
+      const a = blocks[blocks.length - 2];
+      const c = blocks[blocks.length - 1];
+      if (a.x0 + a.w + gap <= c.x0 + 1e-6) break;
+      const merged = { items: [...a.items, ...c.items] };
+      place(merged);
+      blocks.splice(-2, 2, merged);
+    }
+  }
+  const out = [];
+  for (const b of blocks) {
+    for (const p of b.items) {
+      const cx = b.x0 + p.off;
+      out.push({ it: p.it, x0: cx - p.w / 2, x1: cx + p.w / 2, y0, y1: y0 + RAIL.plaqueH, anchor: p.anchor });
+    }
+  }
+  return out;
+}
+
+const r1 = (v) => Math.round(v * 10) / 10;
+
+// The rail as drawn: a thin dark band, a faint leader line from each plaque up to its exhibit, the plaques.
+// The plaques take clicks like their exhibit (data-ex).
+export function railHtml(items, m = art) {
+  const lay = railLayout(items, m);
+  if (!lay.length) return '';
+  const lines = lay
+    .map((p) => `<line x1="${r1((p.x0 + p.x1) / 2)}" y1="${r1(p.y0)}" x2="${r1(p.anchor.x)}" y2="${r1(p.anchor.y)}"/>`)
+    .join('');
+  const plaques = lay
+    .map(
+      (p) =>
+        `<div class="rail-plaque" data-ex="${esc(p.it.ex.id)}" style="left:${r1(p.x0)}px;top:${r1(p.y0)}px;width:${r1(p.x1 - p.x0)}px">${esc(t(p.it.labelKey))}</div>`,
+    )
+    .join('');
+  return (
+    `<div class="rail"><div class="rail-band"></div>` +
+    `<svg class="rail-lines" viewBox="0 0 ${FEED.w} ${FEED.h}" preserveAspectRatio="none" aria-hidden="true">${lines}</svg>` +
+    `${plaques}</div>`
+  );
+}
+
+// What a click on the feed reports: an exhibit, or a plaque on the rail (= its exhibit)
+export const PICK = '.exhibit, .rail-plaque';
+export function pickedExhibit(target) {
+  const el = target && target.closest ? target.closest(PICK) : null;
+  return el && el.dataset && el.dataset.ex ? el : null;
 }
 
 // Nearer exhibits (larger y) are drawn in front; a copy sits just in front of its original
@@ -138,8 +274,8 @@ export function exhibitZ(it) {
 
 export function exhibitHtml(it, m = art) {
   const { ex } = it;
-  // no z-index / transform on the exhibit itself: its figure is stacked by depth (--z) while every
-  // plaque stays on one top layer, never hidden behind a model in front
+  // no z-index / transform on the exhibit itself: its figure is stacked by depth (--z).
+  // Its plaque is not here but on the rail at the bottom of the feed (railHtml).
   const style = `left:${ex.x + it.dx}%;margin-left:${-ex.w / 2}%;bottom:${100 - ex.y - it.dy}%;width:${ex.w}%;--z:${exhibitZ(it)}`;
   if (ex.kind === 'plaque') {
     // a plaque on the wall, nothing on it
@@ -164,15 +300,14 @@ export function exhibitHtml(it, m = art) {
     `<div class="spot"></div>` +
     `<div class="figure${it.flip ? ' flip' : ''}${it.gone ? ' gone' : ''}">${figureInner(fa)}</div>` +
     (showsPedestal(it, m) ? `<div class="pedestal"></div>` : '') +
-    `<div class="plaque">${esc(t(it.labelKey))}</div>` +
     `</div>`
   );
 }
 
-// All exhibits of one view (viewState().items), as the camera draws them. No DOM needed.
+// All exhibits of one view (viewState().items) and their plaque rail, as the camera draws them. No DOM needed.
 // Wrap exhibitHtml: map would pass the index as its second argument (the art list).
 export function sceneHtml(items) {
-  return items.map((it) => exhibitHtml(it)).join('');
+  return items.map((it) => exhibitHtml(it)).join('') + railHtml(items);
 }
 
 // The room behind the exhibits: its background picture if listed, else the theme colours
@@ -352,7 +487,7 @@ export class Monitor {
         return;
       }
       if (e.target.closest('.popup')) return;
-      const ex = e.target.closest('.exhibit');
+      const ex = pickedExhibit(e.target); // an exhibit, or its plaque on the rail
       const blocked = ['locked', 'nosignal', 'archive'].some((c) => this.feed.classList.contains(c));
       if (ex && !blocked) this.openPopup(ex);
       else this.closePopup();
