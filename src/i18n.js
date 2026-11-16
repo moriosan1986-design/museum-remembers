@@ -29,7 +29,38 @@ export const dict = {
       'Esc: pause\n\n' +
       'On Windows, pressing Shift five times may open the Sticky Keys dialog. If it appears, choose "No", or use the ← → keys.',
 
+    'title.night': 'Night',
+    'title.archive': 'Archive ({n}/{total})',
+    'title.endings': 'Endings',
+    'ending.mark.restore': 'Restored',
+    'ending.mark.keep': 'Left as it was',
+
     'intro.night': 'NIGHT {n}',
+    'intro.log': 'Security log, night {n}',
+    'intro.begin': 'Begin the shift',
+
+    'archive.title': 'Archive',
+    'archive.count': '{n} of {total} cards',
+    'archive.locked': 'Not found yet',
+    'archive.lockedBody': 'When this exhibit returns to an old idea, report it and set it right. Its card opens here.',
+    'card.new': 'Archive card: {name} — {old}',
+    'card.when': 'When / who',
+    'card.why': 'Why it changed',
+    'card.of': '{i} / {n}',
+
+    'hud.unknown': 'Matches no record: CAM {n}',
+    'finale.ask': 'No restoration of any era looks like this.',
+    'finale.restore': 'Restore the current look',
+    'finale.keep': 'Leave it as it is',
+
+    'ending.restore': 'The exhibits match current science. — For now.',
+    'ending.keep': 'The next morning, no one noticed. Ten years later, a paper came out.',
+    'ending.common': 'The right shape is always “for now.”',
+    'credits.by': 'A game by',
+    'credits.studio': 'Rakko Games',
+    'credits.event': 'Made for GitHub Game Off 2026',
+    'credits.ai': 'Code and text were written with the help of an AI assistant (Claude).',
+    'common.continue': 'Click to continue',
 
     'hud.cameras': 'Cameras',
     'hud.cam': 'CAM {n}',
@@ -80,6 +111,7 @@ export const dict = {
     'clear.missed': 'Anomalies missed: {n}',
     'clear.false': 'False reports: {n}',
     'clear.next': 'Next night',
+    'clear.cards': 'New in the archive',
 
     'fail.title': 'The night shift never ended.',
     'fail.retry': 'Retry NIGHT {n}',
@@ -115,6 +147,7 @@ export const dict = {
     'label.eggThief': 'Egg Thief',
     'label.itWasHere': 'It was here before you',
     'label.dontLook': 'DO NOT LOOK BACK',
+    'ex.guardPlaque': 'Night Guard\n20th-century restoration',
   },
   ja: {
     'title.name': 'The Museum Remembers',
@@ -142,7 +175,38 @@ export const dict = {
       'Esc：一時停止\n\n' +
       'Windows では Shift を5回続けて押すと「固定キー機能」の確認が出ることがあります。出たら「いいえ」を選ぶか、← → キーを使ってください。',
 
+    'title.night': '夜',
+    'title.archive': 'アーカイブ（{n}/{total}）',
+    'title.endings': '結末',
+    'ending.mark.restore': '戻した',
+    'ending.mark.keep': 'そのままにした',
+
     'intro.night': 'NIGHT {n}',
+    'intro.log': '警備日誌　{n}夜目',
+    'intro.begin': '夜勤をはじめる',
+
+    'archive.title': 'アーカイブ',
+    'archive.count': '{total}枚中 {n} 枚',
+    'archive.locked': 'まだ見つけていない',
+    'archive.lockedBody': 'この展示が昔の学説に戻ったとき、報告して直すと、ここでカードが読めるようになる。',
+    'card.new': 'アーカイブ：{name}　{old}',
+    'card.when': 'いつ・だれ',
+    'card.why': 'なぜ変わったか',
+    'card.of': '{i} / {n}',
+
+    'hud.unknown': '記録にない姿：CAM {n}',
+    'finale.ask': 'どの時代の復元にもない姿だ。',
+    'finale.restore': '今の姿に戻す',
+    'finale.keep': 'そのままにする',
+
+    'ending.restore': '展示は現在の学説のとおりです。——今のところは。',
+    'ending.keep': '翌朝、だれも気づかなかった。10年後、論文が出た。',
+    'ending.common': '正しい姿は、いつも"今のところ"だ。',
+    'credits.by': '制作',
+    'credits.studio': 'Rakko Games',
+    'credits.event': 'GitHub Game Off 2026 参加作品',
+    'credits.ai': 'コードと文章の作成に、AI アシスタント（Claude）を利用しています。',
+    'common.continue': 'クリックで次へ',
 
     'hud.cameras': 'カメラ',
     'hud.cam': 'CAM {n}',
@@ -193,6 +257,7 @@ export const dict = {
     'clear.missed': '見逃した異変：{n}',
     'clear.false': 'まちがい報告：{n}',
     'clear.next': '次の夜へ',
+    'clear.cards': 'アーカイブに追加',
 
     'fail.title': '夜勤は終わらなかった',
     'fail.retry': 'NIGHT {n} をやり直す',
@@ -228,6 +293,7 @@ export const dict = {
     'label.eggThief': '卵どろぼう',
     'label.itWasHere': 'あなたより先に、ここにいた',
     'label.dontLook': '振り返るな',
+    'ex.guardPlaque': '夜間警備員　20世紀の復元',
   },
 };
 

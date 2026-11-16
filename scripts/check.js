@@ -6,11 +6,14 @@ import { spawnSync } from 'node:child_process';
 
 import { rooms } from '../data/rooms.js';
 import { anomalies } from '../data/anomalies.js';
-import { nights, nightConfig, NIGHT_SECONDS } from '../data/nights.js';
+import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT } from '../data/nights.js';
+import { cards, cardText } from '../data/archive.js';
+import { logs, logFor } from '../data/logs.js';
 import { dict } from '../src/i18n.js';
 import { shapes } from '../src/silhouettes.js';
 import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
-import { Night } from '../src/night.js';
+import { Night, CHOICES } from '../src/night.js';
+import { openNights, addUnique } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
 import { viewState, formatClock } from '../src/camera.js';
 import { createRng } from '../src/rng.js';
@@ -127,7 +130,7 @@ check('night 1 max 3 at once', n1.maxActive === 3);
 check('night 1 scripted trex-upright at 15s', n1.scripted[0].anomaly === 'trex-upright' && n1.scripted[0].at === 15);
 for (const s of n1.scripted) check(`scripted ${s.anomaly} exists`, anomalyIds.has(s.anomaly));
 check('NIGHT_SECONDS is 180', NIGHT_SECONDS === 180);
-check('nights 2+ fall back', nightConfig(4).night === 4 && nightConfig(4).scripted.length === 0);
+check('nights past the story fall back', nightConfig(6).night === 6 && nightConfig(6).scripted.length === 0 && nightConfig(6).finale === null);
 check(
   'night 1 stage seconds 45 / 20 / 15 / 8, plain 60',
   n1.absentAfter === 45 && n1.corridorAfter === 20 && n1.doorAfter === 15 && n1.failAfter === 8 && n1.plainMissAfter === 60,
@@ -721,7 +724,8 @@ function runSound(night, d, seconds, view) {
   const before = stepsFar.length;
   runSound(night, d, 10, 'corridor');
   check('watching CAM 6 -> footsteps stop', rec.calls.filter((c) => c.name === 'playFootstep').length === before);
-  runSound(night, d, 15, 'triassic'); // at the door
+  // at the door after 14 s; 3 s more so the first near step always falls inside (step jitter is random)
+  runSound(night, d, 17, 'triassic');
   const near = rec.calls.filter((c) => c.name === 'playFootstep' && c.args[0] === true).length;
   check('at the door -> nearer footsteps', near >= 1, String(near));
   const nearGaps = [];
@@ -828,6 +832,248 @@ function runSound(night, d, seconds, view) {
   check('no audio files in the project', !files.some((f) => /\.(mp3|ogg|wav|m4a|aac|flac|opus|webm)$/i.test(f)));
   const src = readFileSync(join(ROOT, 'src/audio.js'), 'utf8');
   check('audio.js loads nothing', !/\bfetch\(|new Audio\(|decodeAudioData|import\s*\(/.test(src));
+}
+
+// ---------- story: five nights ----------
+section('five nights');
+{
+  check('LAST_NIGHT is 5', LAST_NIGHT === 5);
+  check('nights 1-5 defined, in order', nights.length === 5 && nights.every((n, i) => n.night === i + 1), nights.map((n) => n.night).join());
+  const keys = ['spawnMin', 'spawnMax', 'maxActive', 'theoryRatio', 'newTheory', 'absentAfter', 'corridorAfter', 'doorAfter', 'failAfter', 'plainMissAfter', 'falseReportLock'];
+  for (const n of nights) {
+    const missing = keys.filter((k) => typeof n[k] !== 'number' || !(n[k] >= 0));
+    check(`night ${n.night} has every number`, missing.length === 0, missing.join(', '));
+    check(`night ${n.night} spawnMin <= spawnMax`, n.spawnMin <= n.spawnMax);
+    for (const k of ['noise', 'signalLoss', 'finale']) check(`night ${n.night} has ${k}`, k in n);
+    check(`night ${n.night} has scripted / fixtures lists`, Array.isArray(n.scripted) && Array.isArray(n.fixtures));
+  }
+  // the table of the design memo
+  const want = [
+    [1, 25, 35, 3, 0.5, 45],
+    [2, 20, 30, 3, 0.5, 40],
+    [3, 16, 26, 4, 0.5, 35],
+    [4, 14, 22, 4, 0.6, 30],
+    [5, 12, 20, 5, 0.6, 28],
+  ];
+  for (const [no, a, b, max, ratio, absent] of want) {
+    const n = nightConfig(no);
+    check(`night ${no}: ${a}-${b}s, max ${max}, theory ${ratio}, absent ${absent}s`, n.spawnMin === a && n.spawnMax === b && n.maxActive === max && n.theoryRatio === ratio && n.absentAfter === absent);
+  }
+  const trouble = nights.map((n) => `${n.noise ? 'N' : '-'}${n.signalLoss ? 'S' : '-'}`).join(' ');
+  check('noise from night 2, NO SIGNAL from night 3', trouble === '-- N- NS NS NS', trouble);
+  check('night 5 has more noise than night 4', nightConfig(5).noise.everyMax < nightConfig(4).noise.everyMax);
+  check('night 3 has less NO SIGNAL than night 4', nightConfig(3).signalLoss.everyMin > nightConfig(4).signalLoss.everyMin);
+  check('every night is harder than the one before', nights.every((n, i) => i === 0 || (n.spawnMax < nights[i - 1].spawnMax && n.absentAfter < nights[i - 1].absentAfter)));
+  check('only night 5 has the finale', nights.filter((n) => n.finale).map((n) => n.night).join() === '5');
+  const f = nightConfig(5).finale;
+  check('finale at 5:30 on the T. rex in the Cretaceous Hall (CAM 3)', f.hour === 5.5 && f.room === 'cretaceous' && f.exhibit === 'trex' && rooms.findIndex((r) => r.id === f.room) === 2);
+  check('finale look exists', f.look in shapes && f.look !== 'trex' && f.look !== 'trex-upright');
+  const fx = nightConfig(5).fixtures;
+  check('night 5: one guard plaque in the Prep Lab (CAM 5)', fx.length === 1 && fx[0].room === 'preplab' && rooms.findIndex((r) => r.id === 'preplab') === 4 && fx[0].exhibit.kind === 'plaque');
+  check('guard plaque text', fx[0].exhibit.nameKey in dict.en && fx[0].exhibit.nameKey in dict.ja && dict.ja[fx[0].exhibit.nameKey] === '夜間警備員　20世紀の復元');
+  check('only night 5 has fixtures', nights.filter((n) => n.fixtures.length).map((n) => n.night).join() === '5');
+  check('open nights', openNights(0, 5).join() === '1' && openNights(2, 5).join() === '1,2,3' && openNights(9, 5).join() === '1,2,3,4,5');
+  const s = { cards: [] };
+  check('addUnique', addUnique(s, 'cards', 'a') && !addUnique(s, 'cards', 'a') && addUnique(s, 'endings', 'keep') && s.cards.length === 1 && s.endings[0] === 'keep');
+}
+{
+  // all ten theory anomalies come up at least once over five nights (a player who keeps up)
+  const theoryIds = anomalies.filter((a) => a.kind === 'theory').map((a) => a.id);
+  const playFive = (seed) => {
+    const seen = new Set();
+    const view = createRng(seed * 7 + 3);
+    const states = [];
+    const perNight = [];
+    for (let no = 1; no <= LAST_NIGHT; no++) {
+      const night = new Night({ number: no, config: nightConfig(no), rooms, anomalies, seed: seed * 10 + no, nightSeconds: NIGHT_SECONDS, seenTheory: [...seen] });
+      let v = 'triassic';
+      let next = 0;
+      let fixT = 0;
+      const mine = new Set();
+      while (night.state === 'playing') {
+        if (night.t >= next) {
+          v = view.pick(roomList);
+          next = night.t + view.range(1, 6);
+        }
+        for (const ev of night.update(0.25, v)) {
+          if (ev.type === 'spawn' && theoryIds.includes(ev.id)) {
+            if (!seen.has(ev.id)) mine.add(ev.id);
+            seen.add(ev.id);
+          }
+        }
+        fixT += 0.25;
+        if (fixT >= 4) {
+          fixT = 0;
+          fixAll(night);
+          if (night.threat) night.report('corridor', SHADOW);
+        }
+      }
+      states.push(night.state);
+      perNight.push(mine.size);
+    }
+    return { seen, states, perNight };
+  };
+  const short = [];
+  for (let seed = 1; seed <= 10; seed++) {
+    const r = playFive(seed);
+    if (r.seen.size !== 10) short.push(`seed ${seed}: ${r.seen.size} (${r.perNight.join('/')})`);
+    if (r.states.some((st) => st !== 'cleared')) short.push(`seed ${seed}: ${r.states.join(',')}`);
+  }
+  check('five nights show all ten theory anomalies (10 seeds)', short.length === 0, short.join(' | '));
+  // without memory of earlier nights the engine would not be pushed: night 2 alone repeats what night 1 showed
+  const e = new AnomalyEngine({ rooms, anomalies, config: { ...nightConfig(2), newTheory: 2 }, seed: 3, seen: theoryIds.filter((id) => id !== 'stego-flat') });
+  let firstTheory = null;
+  for (let t = 0.25; t < 180 && !firstTheory; t += 0.25) for (const ev of e.update(t, 'corridor')) if (theoryIds.includes(ev.id)) firstTheory = ev.id;
+  check('the one theory never seen before comes first', firstTheory === 'stego-flat', String(firstTheory));
+}
+
+// ---------- story: archive ----------
+section('archive');
+{
+  const theory = anomalies.filter((a) => a.kind === 'theory');
+  check('10 cards', cards.length === 10, String(cards.length));
+  check('one card per theory anomaly', theory.every((a) => cards.some((c) => c.id === a.id)) && new Set(cards.map((c) => c.id)).size === 10);
+  for (const c of cards) {
+    const def = theory.find((a) => a.id === c.id);
+    const ex = def && rooms.find((r) => r.id === def.room).exhibits.find((e) => e.id === def.exhibit);
+    check(`card ${c.id}: exhibit name`, !!ex && c.exhibitKey === ex.nameKey && c.exhibitKey in dict.en && c.exhibitKey in dict.ja);
+    for (const lang of ['en', 'ja']) {
+      const txt = cardText(c, lang);
+      const empty = ['old', 'when', 'why'].filter((k) => !(txt && typeof txt[k] === 'string' && txt[k].trim().length > 0));
+      check(`card ${c.id} ${lang}: every field filled`, c[lang] && empty.length === 0, empty.join(', '));
+    }
+  }
+  // years as in the design memo
+  const YEARS = {
+    'trex-upright': [1905, 1915],
+    'iguanodon-horn': [1825, 1854, 1878, 1882],
+    'raptor-scaly': [1924, 2007],
+    'bronto-label': [1879, 1903, 2015],
+    'elasmo-head': [1868, 1870],
+    'diplo-sprawl': [1908, 1909, 1910],
+    'brachio-swamp': [1951],
+    'stego-flat': [1877],
+    'spino-upright': [1915, 1944, 2014, 2020],
+    'ovi-label': [1924],
+  };
+  const all = [1905, 1915, 1825, 1854, 1878, 1882, 1924, 2007, 1879, 1903, 2015, 1868, 1870, 1908, 1909, 1910, 1951, 1877, 1944, 2014, 2020];
+  check('the year table covers the memo list', all.every((y) => Object.values(YEARS).some((l) => l.includes(y))));
+  for (const c of cards) {
+    for (const lang of ['en', 'ja']) {
+      const txt = cardText(c, lang);
+      const s = `${txt.old} ${txt.when} ${txt.why}`;
+      // decades ("1970s", "1970年代") are allowed besides the exact years
+      const years = [...s.matchAll(/(\d{4})(s|年代)?/g)].filter((m) => !m[2]).map((m) => Number(m[1]));
+      const wantY = YEARS[c.id];
+      check(`card ${c.id} ${lang}: years ${wantY.join(', ')}`, wantY.every((y) => years.includes(y)) && years.every((y) => wantY.includes(y)), years.join(', '));
+    }
+  }
+  const debate = (id) => cards.find((c) => c.id === id);
+  for (const id of ['spino-upright', 'bronto-label'])
+    check(`card ${id}: says the debate goes on`, /debate/.test(debate(id).en.why) && /議論が続いている/.test(debate(id).ja.why));
+  // the one-line notice must fit the 1000 px feed in one line (16 px)
+  const line = (lang, c) => dict[lang]['card.new'].replace('{name}', dict[lang][c.exhibitKey]).replace('{old}', c[lang].old);
+  const longEn = cards.filter((c) => line('en', c).length > 118).map((c) => c.id);
+  const longJa = cards.filter((c) => line('ja', c).length > 56).map((c) => c.id);
+  check('card notice fits one line (en)', longEn.length === 0, longEn.join(', '));
+  check('card notice fits one line (ja)', longJa.length === 0, longJa.join(', '));
+}
+{
+  // fixing a theory anomaly (or sending it back from the corridor) opens its card, once
+  const night = quietNight(3);
+  night.force('trex-upright');
+  night.force('coelo-flip');
+  night.report('triassic', 'coelophysis');
+  check('plain fix opens no card', night.fixedTheory.length === 0);
+  night.report('cretaceous', 'trex');
+  check('theory fix -> card id', night.fixedTheory.join() === 'trex-upright');
+  const n2 = quietNight(3);
+  n2.force('diplo-sprawl');
+  run(n2, 66, 'triassic');
+  check('sent back from the corridor -> card id', n2.report('corridor', SHADOW) === 'repelled' && n2.fixedTheory.join() === 'diplo-sprawl');
+  // night 1 always gives the trex card to a player who follows the hint
+  const n1n = makeNight(8);
+  while (n1n.t < 46) n1n.update(0.25, 'triassic');
+  check('night 1: trex is there to fix by the hint', n1n.hint && n1n.hint.cam === 3 && n1n.report('cretaceous', 'trex') === 'fixed' && n1n.fixedTheory[0] === 'trex-upright');
+}
+
+// ---------- story: security log ----------
+section('security log');
+{
+  check('5 log pages', logs.length === 5 && [1, 2, 3, 4, 5].every((n) => !!logFor(n)));
+  for (const n of [1, 2, 3, 4]) {
+    const l = logFor(n);
+    const words = l.en.split(/\s+/).filter((w) => /[A-Za-z]/.test(w)).length;
+    const chars = l.ja.replace(/\s/g, '').length;
+    check(`log ${n}: not blank`, l.blank === false && l.en.length > 0 && l.ja.length > 0);
+    check(`log ${n}: 60-100 words (en)`, words >= 60 && words <= 100, String(words));
+    check(`log ${n}: 150-250 characters (ja)`, chars >= 150 && chars <= 250, String(chars));
+  }
+  const l5 = logFor(5);
+  check('log 5: blank page', l5.blank === true && l5.en === '' && l5.ja === '');
+  for (const k of ['intro.log', 'intro.begin']) check(`log text ${k}`, k in dict.en && k in dict.ja);
+}
+
+// ---------- story: the finale ----------
+section('finale');
+{
+  const n5 = nightConfig(5);
+  const finaleT = (n5.finale.hour / 6) * NIGHT_SECONDS;
+  const toFinale = (seed) => {
+    const night = makeNight(seed, n5);
+    const evs = [];
+    while (night.state === 'playing' && night.t < finaleT + 1) {
+      for (const ev of night.update(0.25, 'jurassic')) evs.push({ ...ev, t: night.t });
+      for (const d of night.active.filter((a) => a.room !== 'jurassic')) night.report(d.room, d.exhibit);
+      if (night.threat) night.report('corridor', SHADOW);
+    }
+    return { night, evs };
+  };
+  const { night, evs } = toFinale(4);
+  const u = evs.find((e) => e.type === 'unknown');
+  check('5:30 -> the unknown shape', !!u && Math.abs(u.t - finaleT) < 0.3 && formatClock({ h: 5, m: 30 }) === '05:30', u && String(u.t));
+  check('after 5:30: still playing, before 6:00', night.state === 'playing' && night.clock.h === 5 && night.clock.m >= 30, formatClock(night.clock));
+  check('5:30: every other anomaly is gone, no corridor', night.engine.active.length === 0 && night.threat === null && night.signalLoss === null);
+  check('unknown on the T. rex', night.unknown && night.unknown.room === 'cretaceous' && night.unknown.exhibit === 'trex' && night.isUnknown('cretaceous', 'trex'));
+  const after = run(night, 10, 'triassic').filter((e) => ['spawn', 'noise', 'nosignal', 'absent'].includes(e.type));
+  check('after 5:30 nothing new happens', after.length === 0, after.map((e) => e.type).join());
+  const cre5 = rooms.find((r) => r.id === 'cretaceous');
+  const v = viewState(cre5, night.engine.activeIn('cretaceous'), night.engine.absentIn('cretaceous'), night.fixturesIn('cretaceous'), night.unknown).items.find((i) => i.ex.id === 'trex');
+  check('the T. rex shows the unknown look', v.unknownLook === n5.finale.look && !v.gone);
+  check('reporting it asks for a choice (no lock)', night.report('cretaceous', 'trex') === 'choice' && !night.locked);
+  check('two choices', CHOICES.length === 2 && CHOICES.join() === 'restore,keep');
+  for (const k of ['finale.ask', 'finale.restore', 'finale.keep', 'hud.unknown']) check(`finale text ${k}`, k in dict.en && k in dict.ja);
+  check('no lock in the finale', night.report('jurassic', 'diplodocus') === 'none' && !night.locked);
+  check('choose rejects other answers', night.choose('nope') === false && night.state === 'playing');
+  for (const c of CHOICES) {
+    const r = toFinale(4).night;
+    check(`choose ${c} -> 6:00, cleared`, r.choose(c) === true && r.state === 'cleared' && r.choice === c && formatClock(r.clock) === '06:00');
+    check(`choose ${c}: once only`, r.choose(c === 'keep' ? 'restore' : 'keep') === false && r.choice === c);
+    check(`ending text for ${c}`, `ending.${c}` in dict.en && `ending.${c}` in dict.ja && `ending.mark.${c}` in dict.ja);
+  }
+  const idle = toFinale(4).night;
+  run(idle, 40, 'cretaceous');
+  check('no choice by 6:00 -> left as it is', idle.state === 'cleared' && idle.choice === 'keep');
+  for (const k of ['ending.common', 'credits.studio', 'credits.event', 'credits.ai']) check(`ending text ${k}`, k in dict.en && k in dict.ja);
+  check('ending lines as in the memo (ja)', dict.ja['ending.restore'] === '展示は現在の学説のとおりです。——今のところは。' && dict.ja['ending.keep'] === '翌朝、だれも気づかなかった。10年後、論文が出た。' && dict.ja['ending.common'] === '正しい姿は、いつも"今のところ"だ。');
+  check('credits: Rakko Games / GitHub Game Off 2026', dict.en['credits.studio'] === 'Rakko Games' && /GitHub Game Off 2026/.test(dict.en['credits.event']) && /GitHub Game Off 2026/.test(dict.ja['credits.event']));
+  // the guard plaque: a fixed thing, not an anomaly
+  const g = makeNight(2, { ...n5, spawnMin: 1e6, spawnMax: 1e6 });
+  g.update(1, 'triassic');
+  const plaque = g.fixturesIn('preplab');
+  check('guard plaque on CAM 5 from the start', plaque.length === 1 && plaque[0].id === 'guard-plaque');
+  check('guard plaque shows in the room', viewState(rooms.find((r) => r.id === 'preplab'), [], [], plaque).items.some((i) => i.ex.id === 'guard-plaque' && i.labelKey === 'ex.guardPlaque'));
+  check('reporting the plaque -> No anomaly', g.report('preplab', 'guard-plaque') === 'none');
+  check('no plaque before night 5', makeNight(2, nightConfig(4)).fixturesIn('preplab').length === 0);
+  check('no finale before night 5', (() => {
+    const n4 = makeNight(2, nightConfig(4));
+    while (n4.state === 'playing') {
+      n4.update(0.5, 'corridor');
+      fixAll(n4);
+      if (n4.threat) n4.report('corridor', SHADOW);
+    }
+    return n4.state === 'cleared' && n4.unknown === null && n4.choice === null;
+  })());
 }
 
 // ---------- view state / params ----------

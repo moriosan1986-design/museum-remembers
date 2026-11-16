@@ -1,20 +1,28 @@
 // One night of play: clock, reports, lock after a wrong report, hint, camera trouble
-// (noise / NO SIGNAL), clear / fail. No DOM.
+// (noise / NO SIGNAL), clear / fail, and the night 5 finale (the unknown shape and its two choices). No DOM.
 
 import { AnomalyEngine, SHADOW } from './anomaly-engine.js';
 import { createRng } from './rng.js';
 
 const STEP = 0.25; // max simulation step (seconds) so fast-forward follows the same rules
 const FX_SEED_SALT = 0x5bd1e995; // camera trouble uses its own random stream (anomalies stay the same per seed)
+const FINALE_NOISE = 0.8; // seconds of picture noise as the unknown shape appears
+
+export const CHOICES = ['restore', 'keep'];
 
 export class Night {
-  constructor({ number, config, rooms, anomalies, seed, nightSeconds }) {
+  // seenTheory: theory anomaly ids met in earlier nights (they come after the unseen ones)
+  constructor({ number, config, rooms, anomalies, seed, nightSeconds, seenTheory = [] }) {
     this.number = number;
     this.config = config;
     this.rooms = rooms;
     this.nightSeconds = nightSeconds;
     this.seed = seed;
-    this.engine = new AnomalyEngine({ rooms, anomalies, config, seed });
+    this.engine = new AnomalyEngine({ rooms, anomalies, config, seed, seen: seenTheory });
+    this.fixedTheory = []; // theory anomaly ids set right this night (reported or sent back), in order
+    this.unknown = null; // night 5 finale: { room, exhibit, look } once it has started
+    this.choice = null; // 'restore' | 'keep' once the night 5 finale is over
+    this.finaleAt = config.finale ? (config.finale.hour / 6) * nightSeconds : Infinity;
     this.fxRng = createRng((Number(seed) ^ FX_SEED_SALT) >>> 0);
     this.t = 0;
     this.state = 'playing'; // 'playing' | 'cleared' | 'failed'
@@ -66,6 +74,40 @@ export class Night {
 
   isSignalLost(roomId) {
     return !!(this.signalLoss && this.signalLoss.room === roomId);
+  }
+
+  // Fixed extras of this night in a room (exhibit objects, see data/nights.js fixtures)
+  fixturesIn(roomId) {
+    return (this.config.fixtures || []).filter((f) => f.room === roomId).map((f) => f.exhibit);
+  }
+
+  isUnknown(roomId, exhibitId) {
+    return !!(this.unknown && this.unknown.room === roomId && this.unknown.exhibit === exhibitId);
+  }
+
+  // Night 5, 5:30: everything else stops and the exhibit takes a shape no restoration ever had
+  startFinale(events) {
+    const f = this.config.finale;
+    this.engine.stopAll();
+    this.unknown = { room: f.room, exhibit: f.exhibit, look: f.look };
+    this.hint = null;
+    this.hints = [];
+    this.signalLoss = null;
+    this.noise = FINALE_NOISE;
+    this.lock = 0;
+    this.noiseAt = Infinity;
+    this.signalAt = Infinity;
+    this.engine.version++;
+    events.push({ type: 'unknown', room: f.room, exhibit: f.exhibit });
+  }
+
+  // The answer to the unknown shape. Either one ends the night at 6:00. Returns true if accepted.
+  choose(choice) {
+    if (this.state !== 'playing' || !this.unknown || !CHOICES.includes(choice)) return false;
+    this.choice = choice;
+    this.t = this.nightSeconds;
+    this.state = 'cleared';
+    return true;
   }
 
   force(id) {
@@ -134,7 +176,15 @@ export class Night {
     if (this.t >= this.nightSeconds) {
       this.t = this.nightSeconds;
       this.state = 'cleared';
+      if (this.unknown && !this.choice) this.choice = 'keep'; // no answer by 6:00 = left as it is
       events.push({ type: 'cleared' });
+      return;
+    }
+
+    if (!this.unknown && this.t >= this.finaleAt) this.startFinale(events);
+    if (this.unknown) {
+      if (this.noise > 0) this.noise = Math.max(0, this.noise - dt);
+      this.viewed = viewedRoom;
       return;
     }
 
@@ -170,14 +220,19 @@ export class Night {
     }
   }
 
-  // Returns 'fixed' | 'repelled' | 'absent' | 'none' | 'locked' | 'ended'
+  // Returns 'fixed' | 'repelled' | 'absent' | 'none' | 'choice' | 'locked' | 'ended'
   //   absent: the exhibit has left its pedestal; reporting the pedestal cannot bring it back (no lock)
+  //   choice: the unknown shape (night 5 finale) cannot be reported, it asks for choose() instead
+  //   In the finale a wrong report does not lock the cameras (there is nothing left to verify).
   report(roomId, exhibitId) {
     if (this.state !== 'playing') return 'ended';
+    if (this.isUnknown(roomId, exhibitId)) return 'choice';
     if (this.locked) return 'locked';
     const def = this.engine.report(roomId, exhibitId);
+    this.lastDef = def;
     if (def) {
       this.found++;
+      if (def.kind === 'theory' && !this.fixedTheory.includes(def.id)) this.fixedTheory.push(def.id);
       if (this.hint && this.hint.anomaly === def.id) this.hint = null;
       if (exhibitId === SHADOW) {
         this.repelled++;
@@ -187,7 +242,7 @@ export class Night {
     }
     if (this.engine.isAbsent(roomId, exhibitId)) return 'absent';
     this.falseReports++;
-    this.lock = this.config.falseReportLock;
+    if (!this.unknown) this.lock = this.config.falseReportLock;
     return 'none';
   }
 }

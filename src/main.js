@@ -2,14 +2,16 @@
 
 import { rooms } from '../data/rooms.js';
 import { anomalies } from '../data/anomalies.js';
-import { NIGHT_SECONDS, nightConfig } from '../data/nights.js';
+import { NIGHT_SECONDS, LAST_NIGHT, nightConfig } from '../data/nights.js';
+import { cards, cardById } from '../data/archive.js';
+import { logFor } from '../data/logs.js';
 import { t, setLang, getLang, detectLang } from './i18n.js';
 import * as storage from './storage.js';
 import { parseParams } from './params.js';
 import { randomSeed } from './rng.js';
 import { Night } from './night.js';
 import { Monitor } from './camera.js';
-import { renderTitle, renderIntro, renderResult, renderPause, playFail, FAIL_TIMING } from './screens.js';
+import { renderTitle, renderIntro, renderResult, renderPause, renderArchive, renderEnding, cardLine, playFail, FAIL_TIMING } from './screens.js';
 import { peekArtHtml } from './threat-art.js';
 import * as audio from './audio.js';
 
@@ -28,6 +30,14 @@ const screens = {
   result: $('screen-result'),
 };
 const pauseEl = $('pause');
+// Archive and ending screens (built here, index.html stays as it is)
+for (const name of ['archive', 'ending']) {
+  const sec = document.createElement('section');
+  sec.id = `screen-${name}`;
+  sec.className = 'screen';
+  stage.insertBefore(sec, pauseEl);
+  screens[name] = sec;
+}
 // Failure sequence layer (over the monitor, under the pause overlay)
 const failEl = document.createElement('div');
 failEl.className = 'overlay fail-layer hidden';
@@ -36,13 +46,15 @@ stage.insertBefore(failEl, pauseEl);
 const game = {
   screen: 'title',
   night: null,
-  nightNo: params.night || 1,
+  nightNo: params.night || storage.openNights(saved.clearedNight, LAST_NIGHT).slice(-1)[0],
   cam: 0,
   paused: false,
   last: 0,
   raf: 0,
   skipIntro: null,
   cancelFail: null,
+  ending: null, // { next, cancel } while the ending plays
+  newCards: [], // card ids opened this night
 };
 
 function setReduceScare(v) {
@@ -93,9 +105,20 @@ function show(name) {
   for (const [k, el] of Object.entries(screens)) el.classList.toggle('active', k === name);
 }
 
+function stopEnding() {
+  if (game.ending) game.ending.cancel();
+  game.ending = null;
+}
+
+function goArchive() {
+  show('archive');
+  renderArchive(screens.archive, { cards, opened: saved.cards, onClose: () => goTitle() });
+}
+
 function goTitle() {
   stopLoop();
   stopFail();
+  stopEnding();
   setPaused(false);
   game.night = null;
   show('title');
@@ -118,6 +141,15 @@ function goTitle() {
     },
     clearedNight: saved.clearedNight || 0,
     startNight: game.nightNo,
+    nights: storage.openNights(saved.clearedNight, LAST_NIGHT),
+    onPickNight: (n) => {
+      game.nightNo = n;
+      goTitle();
+    },
+    cards: saved.cards,
+    cardTotal: cards.length,
+    endings: saved.endings,
+    onArchive: () => goArchive(),
     onStart: () => startNight(game.nightNo),
     onLang: (l) => {
       setLang(l);
@@ -140,10 +172,15 @@ function startNight(n) {
   audio.startAmbience();
   game.nightNo = n;
   show('intro');
-  game.skipIntro = renderIntro(screens.intro, n, () => {
-    game.skipIntro = null;
-    beginMonitor(n);
-  });
+  game.skipIntro = renderIntro(
+    screens.intro,
+    n,
+    () => {
+      game.skipIntro = null;
+      beginMonitor(n);
+    },
+    logFor(n),
+  );
 }
 
 const monitor = new Monitor(screens.monitor, {
@@ -151,6 +188,7 @@ const monitor = new Monitor(screens.monitor, {
   onSelectCam: (i) => selectCam(i),
   onStep: (d) => stepCam(d),
   onReport: (exId) => report(exId),
+  onChoose: (c) => choose(c),
   onPause: () => setPaused(true),
 });
 
@@ -166,7 +204,8 @@ const sound = audio.createSoundDirector({
 function beginMonitor(n) {
   sound.reset();
   const seed = params.seed || randomSeed();
-  game.night = new Night({ number: n, config: nightConfig(n), rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS });
+  game.night = new Night({ number: n, config: nightConfig(n), rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS, seenTheory: saved.seenTheory });
+  game.newCards = [];
   game.cam = 0;
   if (params.anomaly) game.night.force(params.anomaly);
   monitor.reset();
@@ -184,8 +223,11 @@ function finishNight() {
   const n = game.night;
   if (n.state === 'cleared') {
     saved.clearedNight = Math.max(saved.clearedNight || 0, n.number);
+    if (n.choice) storage.addUnique(saved, 'endings', n.choice);
     persist();
-    showResult(n);
+    game.nightNo = Math.min(LAST_NIGHT, n.number + 1); // the title offers the next night
+    if (n.choice) showEnding(n.choice);
+    else showResult(n);
     return;
   }
   // Lost: lights out -> (face at the camera) -> blackout -> result
@@ -203,13 +245,53 @@ function showResult(n) {
   show('result');
   renderResult(
     screens.result,
-    { cleared: n.state === 'cleared', night: n.number, found: n.found, missed: n.missed, falseReports: n.falseReports },
+    {
+      cleared: n.state === 'cleared',
+      night: n.number,
+      found: n.found,
+      missed: n.missed,
+      falseReports: n.falseReports,
+      cards: game.newCards.map(cardById).filter(Boolean),
+      last: n.number >= LAST_NIGHT,
+    },
     {
       onNext: () => startNight(n.number + 1),
       onRetry: () => startNight(n.number),
       onTitle: () => goTitle(),
     },
   );
+}
+
+// Night 5: dawn line for the choice -> shared line -> credits -> title
+function showEnding(choice) {
+  show('ending');
+  game.ending = renderEnding(screens.ending, choice, () => {
+    game.ending = null;
+    goTitle();
+  });
+}
+
+// First fix of a theory anomaly -> its archive card opens (one line on the monitor, play goes on)
+function openCards() {
+  for (const id of game.night.fixedTheory) {
+    if (!storage.addUnique(saved, 'cards', id)) continue;
+    persist();
+    game.newCards.push(id);
+    const card = cardById(id);
+    if (card) monitor.showCard(cardLine(card));
+    sound.onCard();
+  }
+}
+
+// Theory anomalies that appeared are remembered across nights (unseen ones come first)
+function noteSeen(events) {
+  let changed = false;
+  for (const ev of events) {
+    if (ev.type !== 'spawn') continue;
+    const def = anomalies.find((a) => a.id === ev.id);
+    if (def && def.kind === 'theory' && storage.addUnique(saved, 'seenTheory', def.id)) changed = true;
+  }
+  if (changed) persist();
 }
 
 // ---------- monitor actions ----------
@@ -235,11 +317,18 @@ function report(exId) {
   if (res === 'fixed' || res === 'repelled') {
     monitor.sweep(performance.now());
     monitor.toast(t(res === 'fixed' ? 'report.fixed' : 'report.repelled'), 'ok');
+    openCards();
   } else if (res === 'absent') {
     monitor.toast(t('report.absent'), 'bad');
   } else if (res === 'none') {
     monitor.toast(t('report.none'), 'bad');
   }
+}
+
+// The answer to the unknown shape (night 5): either one goes to 6:00
+function choose(c) {
+  if (!canControl()) return;
+  if (game.night.choose(c)) sound.onEvent({ type: 'cleared' });
 }
 
 function setPaused(p) {
@@ -285,7 +374,12 @@ function frame(now) {
     const events = night.update(dt * params.fast, viewed);
     for (const ev of events) {
       if (ev.type === 'tip') monitor.showTip(t(ev.key));
+      if (ev.type === 'unknown') {
+        monitor.closePopup();
+        monitor.hideTip();
+      }
     }
+    noteSeen(events);
     sound.onEvents(events);
     sound.update(dt, night, viewed);
   }
@@ -307,7 +401,17 @@ function stopLoop() {
 // ---------- input ----------
 window.addEventListener('keydown', (e) => {
   if (game.screen === 'intro' && game.skipIntro && (e.code === 'Enter' || e.code === 'Space')) {
+    e.preventDefault();
     game.skipIntro();
+    return;
+  }
+  if (game.screen === 'ending' && game.ending && (e.code === 'Enter' || e.code === 'Space')) {
+    e.preventDefault();
+    game.ending.next();
+    return;
+  }
+  if (game.screen === 'archive' && e.code === 'Escape') {
+    goTitle();
     return;
   }
   if (game.screen !== 'monitor') return;
