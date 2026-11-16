@@ -1,0 +1,80 @@
+// Security log: one page per night, left by the guard who had this shift before you.
+// Shown on the night's start screen (can be skipped). 60-100 words in English, 150-250 characters in Japanese.
+// The Japanese is not a translation: the same content, written as natural Japanese.
+//
+// Fields
+//   night : night number
+//   blank : true -> the page is empty (night 5)
+//   en/ja : the page text ('' when blank)
+
+export const logs = [
+  {
+    night: 1,
+    blank: false,
+    en:
+      'To whoever takes the night shift,\n' +
+      'Keys are in the top drawer. The coffee machine works if you hit the side. Six cameras. Check all of them.\n' +
+      'One more thing. During the night, the exhibits get old. Not dusty. Old. A pose, a name, a shape nobody believes in anymore. When you see one, report it and it goes back. Do not ask why.\n' +
+      'Do not leave one old for long. Watch the corridor.\n' +
+      '— R.',
+    ja:
+      '夜勤を引き継ぐ人へ\n' +
+      '鍵は机のいちばん上の引き出し。コーヒーの機械は、横をたたけば動く。カメラは6台。ぜんぶ見ること。\n' +
+      'もうひとつ。夜のあいだに、展示は"古く"なる。ほこりではない。古くなる。もうだれも信じていない姿勢や、名前や、形に。見つけたら報告すれば元に戻る。理由は聞くな。\n' +
+      '古いまま長く放っておかないこと。廊下も見ておけ。\n' +
+      '——R',
+  },
+  {
+    night: 2,
+    blank: false,
+    en:
+      'This place opened more than a hundred years ago. I read it in the old guidebooks in the office.\n' +
+      'Every time the science changed, they built the models again. A new pose, new skin, a new name on the plaque. The old ones were never thrown away. They went downstairs, into the storeroom, wrapped in sheets.\n' +
+      'I counted the inventory. Some animals have been made four times.\n' +
+      'Four of the same animal, down there in the dark. Under us.',
+    ja:
+      'この博物館は、開館して100年以上になる。事務室の古い案内書に書いてあった。\n' +
+      '学説が変わるたびに、模型は作り直されてきた。新しい姿勢、新しい皮膚、展示札の新しい名前。古いものは捨てられなかった。シーツにくるまれて、地下の収蔵庫へ下ろされた。\n' +
+      '目録を数えてみた。四回作り直された動物もいる。\n' +
+      '同じ動物が四体、暗いところにいる。おれたちの下に。',
+  },
+  {
+    night: 3,
+    blank: false,
+    en:
+      'I went down to the storeroom today. Daytime, lights on.\n' +
+      'The door is dented. From the inside. Low and wide, the way something heavy leans when it has waited a long time.\n' +
+      'The inventory has a column for why each one was put away. The same word, all the way down: error. Error. Error.\n' +
+      'They were not errors when they were made. People stood in front of them and believed.\n' +
+      'I left the light on down there. I don’t know why.',
+    ja:
+      '昼間、収蔵庫へ下りてみた。明かりをつけて。\n' +
+      '扉がへこんでいた。内側から。低く、広く。重いものが、長いあいだ待ちながら寄りかかっていたように。\n' +
+      '目録には、しまった理由を書く欄がある。どれも同じ言葉だった。「誤り」。「誤り」。「誤り」。\n' +
+      '作られたときは、誤りではなかった。その前に人が立って、信じていた。\n' +
+      '下の明かりは、つけたままにしてきた。なぜかは、わからない。',
+  },
+  {
+    night: 4,
+    blank: false,
+    en:
+      'cant sleep in the day anymore\n' +
+      'they are not angry. i was wrong about that. they only want to go back. to the halls. to the light. to where they were looked at\n' +
+      'the rex downstairs stands straight up like in my school book. i liked that one. i drew it again and again\n' +
+      'everything i know about them i learned as a boy\n' +
+      'will what i know get old too\n' +
+      'will i',
+    ja:
+      '昼も、もう眠れない\n' +
+      'あれらは怒っていない。そこはまちがえていた。戻りたいだけだ。展示室に。明かりの下に。見られていた場所に\n' +
+      '下のティラノサウルスは、子どものころの図鑑のように、まっすぐ立っている。好きだった。何度も描いた\n' +
+      'おれの知っていることは、ぜんぶ子どものころに覚えた\n' +
+      'おれの知っていることも、いつか古くなるのか\n' +
+      'おれも',
+  },
+  { night: 5, blank: true, en: '', ja: '' },
+];
+
+export function logFor(n) {
+  return logs.find((l) => l.night === n) || null;
+}

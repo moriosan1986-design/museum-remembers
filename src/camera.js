@@ -13,15 +13,18 @@ export const formatClock = ({ h, m }) => `${pad(h)}:${pad(m)}`;
 
 // How the room looks with these active anomalies -> per-exhibit view state
 // absentIds: exhibits that left their pedestal (pedestal and plaque stay, figure gone)
-export function viewState(room, activeDefs, absentIds = []) {
+// extra    : fixed things of this night in the room (data/nights.js fixtures)
+// unknown  : { exhibit, look } the night 5 finale shape, or null
+export function viewState(room, activeDefs, absentIds = [], extra = [], unknown = null) {
   const dark = activeDefs.some((d) => d.effect.type === 'dark');
   const items = [];
-  for (const ex of room.exhibits) {
+  for (const ex of [...room.exhibits, ...extra]) {
     const absent = absentIds.includes(ex.id);
     const def = absent ? null : activeDefs.find((d) => d.exhibit === ex.id);
     const fx = def ? def.effect : { type: 'none' };
     const base = {
       ex,
+      unknownLook: unknown && unknown.exhibit === ex.id ? unknown.look : null,
       old: fx.type === 'old',
       flip: fx.type === 'flip',
       gone: fx.type === 'vanish' || absent,
@@ -44,7 +47,8 @@ export function shadowState(threat, findExhibit) {
   return { ex, near: threat.stage === 'door' };
 }
 
-function artHtml(ex, old) {
+function artHtml(ex, old, unknownLook) {
+  if (unknownLook) return silhouetteSvg(unknownLook); // placeholder until the real art exists
   if (ex.image) {
     const src = `assets/exhibits/${ex.id}${old ? '_old' : ''}.webp`;
     return `<img class="art" src="${esc(src)}" alt="" draggable="false">`;
@@ -55,11 +59,15 @@ function artHtml(ex, old) {
 function exhibitHtml(it) {
   const { ex } = it;
   const style = `left:${ex.x + it.dx}%;bottom:${100 - ex.y - it.dy}%;width:${ex.w}%`;
-  const cls = ['exhibit', ex.hang ? 'hang' : '', ex.kind === 'skeleton' ? 'bone' : '', it.copy ? 'copy' : ''].join(' ');
+  if (ex.kind === 'plaque') {
+    // a plaque on the wall, nothing on it
+    return `<div class="exhibit wall-plaque" data-ex="${esc(ex.id)}" style="${style}"><div class="plaque">${esc(t(it.labelKey))}</div></div>`;
+  }
+  const cls = ['exhibit', ex.hang ? 'hang' : '', ex.kind === 'skeleton' ? 'bone' : '', it.copy ? 'copy' : '', it.unknownLook ? 'unknown' : ''].join(' ');
   return (
     `<div class="${cls}" data-ex="${esc(ex.id)}" style="${style}">` +
     `<div class="spot"></div>` +
-    `<div class="figure${it.flip ? ' flip' : ''}${it.gone ? ' gone' : ''}">${artHtml(ex, it.old)}</div>` +
+    `<div class="figure${it.flip ? ' flip' : ''}${it.gone ? ' gone' : ''}">${artHtml(ex, it.old, it.unknownLook)}</div>` +
     (ex.hang ? '' : `<div class="pedestal"></div>`) +
     `<div class="plaque">${esc(t(it.labelKey))}</div>` +
     `</div>`
@@ -81,14 +89,15 @@ function shadowHtml(sh) {
 }
 
 export class Monitor {
-  constructor(root, { rooms, onSelectCam, onStep, onReport, onPause }) {
+  constructor(root, { rooms, onSelectCam, onStep, onReport, onPause, onChoose = () => {} }) {
     this.root = root;
     this.rooms = rooms;
     this.corridorCam = rooms.findIndex((r) => r.corridor);
-    this.cb = { onSelectCam, onStep, onReport, onPause };
+    this.cb = { onSelectCam, onStep, onReport, onPause, onChoose };
     this.lastKey = '';
     this.holdUntil = 0;
     this.popupFor = null;
+    this.unknownHere = null; // exhibit id of the finale shape on the camera now, or null
     this.hud = {};
     this.build();
   }
@@ -110,8 +119,9 @@ export class Monitor {
       `<div class="nosignal-fx"><div class="nosignal-text"></div></div>` +
       `<div class="sweep"></div>` +
       `<div class="verify"><div class="verify-text"></div></div>` +
-      `<div class="popup hidden"><div class="popup-q"></div><div class="popup-btns"><button class="btn small" data-act="yes"></button><button class="btn small ghost" data-act="no"></button></div></div>` +
+      `<div class="popup hidden"><div class="popup-q"></div><div class="popup-btns"></div></div>` +
       `<div class="toast"></div>` +
+      `<div class="card-line"></div>` +
       `<div class="tip hidden"></div>` +
       `<div class="cue"><svg viewBox="0 0 40 14" aria-hidden="true"><polyline points="0,7 6,7 9,3 12,11 15,1 18,13 21,4 24,10 27,6 30,7 40,7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></div>` +
       `</div>` +
@@ -132,6 +142,7 @@ export class Monitor {
     this.scene = q('.scene');
     this.popup = q('.popup');
     this.toastEl = q('.toast');
+    this.cardEl = q('.card-line');
     this.sweepEl = q('.sweep');
     this.tipEl = q('.tip');
     this.cueEl = q('.cue');
@@ -162,8 +173,10 @@ export class Monitor {
       const btn = e.target.closest('.popup button');
       if (btn) {
         const id = this.popupFor;
+        const act = btn.dataset.act;
         this.closePopup();
-        if (btn.dataset.act === 'yes' && id) this.cb.onReport(id);
+        if (act === 'yes' && id) this.cb.onReport(id);
+        else if (act === 'restore' || act === 'keep') this.cb.onChoose(act);
         return;
       }
       if (e.target.closest('.popup')) return;
@@ -184,9 +197,6 @@ export class Monitor {
     this.root.querySelector('[data-step="-1"]').textContent = `◀ ${t('hud.prev')}`;
     this.root.querySelector('[data-step="1"]').textContent = `${t('hud.next')} ▶`;
     this.root.querySelector('.pause-btn').textContent = `II ${t('hud.pause')}`;
-    this.popup.querySelector('.popup-q').textContent = t('report.ask');
-    this.popup.querySelector('[data-act="yes"]').textContent = t('report.yes');
-    this.popup.querySelector('[data-act="no"]').textContent = t('report.no');
     this.hud.verify.textContent = t('report.verifying');
     this.root.querySelector('.nosignal-text').textContent = t('osd.noSignal');
     this.missingEl.textContent = t('osd.missing');
@@ -199,6 +209,9 @@ export class Monitor {
     this.lastKey = '';
     this.holdUntil = 0;
     this.toastEl.classList.remove('show');
+    clearTimeout(this._cardTimer);
+    this.cardEl.classList.remove('show');
+    this.unknownHere = null;
     clearTimeout(this._cueTimer);
     this.cueEl.classList.remove('show');
     this.sweepEl.classList.remove('run');
@@ -230,18 +243,41 @@ export class Monitor {
     this._cueTimer = setTimeout(() => this.cueEl.classList.remove('show'), ms);
   }
 
+  // "Report an anomaly?" — or, on the night 5 unknown shape, its two choices
+  popupContent(exId) {
+    const choice = this.unknownHere !== null && exId === this.unknownHere;
+    const btns = choice
+      ? [['restore', 'finale.restore', ''], ['keep', 'finale.keep', '']]
+      : [['yes', 'report.yes', ''], ['no', 'report.no', 'ghost']];
+    this.popup.querySelector('.popup-q').textContent = t(choice ? 'finale.ask' : 'report.ask');
+    this.popup.querySelector('.popup-btns').innerHTML = btns
+      .map(([act, key, cls]) => `<button class="btn small ${cls}" data-act="${act}">${esc(t(key))}</button>`)
+      .join('');
+    this.popup.classList.toggle('choice', choice);
+  }
+
   openPopup(exEl) {
     this.popupFor = exEl.dataset.ex;
+    this.popupContent(this.popupFor);
+    this.popup.classList.remove('hidden');
     const feedRect = this.feed.getBoundingClientRect();
     const r = exEl.getBoundingClientRect();
     const sx = this.feed.offsetWidth / feedRect.width; // undo stage scaling
     const x = (r.left + r.width / 2 - feedRect.left) * sx;
     const y = (r.top - feedRect.top) * sx;
-    const px = Math.max(110, Math.min(this.feed.offsetWidth - 110, x));
-    const py = Math.max(70, y);
+    const half = this.popup.offsetWidth / 2 + 8; // keep the whole popup on the feed
+    const px = Math.max(half, Math.min(this.feed.offsetWidth - half, x));
+    const py = Math.max(this.popup.offsetHeight + 18, y);
     this.popup.style.left = `${px}px`;
     this.popup.style.top = `${py}px`;
-    this.popup.classList.remove('hidden');
+  }
+
+  // One line at the bottom when an archive card opens. Play goes on.
+  showCard(text, ms = 3200) {
+    this.cardEl.textContent = text;
+    this.cardEl.classList.add('show');
+    clearTimeout(this._cardTimer);
+    this._cardTimer = setTimeout(() => this.cardEl.classList.remove('show'), ms);
   }
 
   closePopup() {
@@ -265,7 +301,10 @@ export class Monitor {
 
   renderScene(room, night) {
     const engine = night.engine;
-    const { dark, items, missing } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id));
+    const unknown = night.unknown && night.unknown.room === room.id ? night.unknown : null;
+    this.unknownHere = unknown ? unknown.exhibit : null;
+    const extra = night.fixturesIn ? night.fixturesIn(room.id) : [];
+    const { dark, items, missing } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id), extra, unknown);
     const th = room.theme;
     let html =
       `<div class="wall" style="background:linear-gradient(${th.wall}, ${th.floor})"></div>` +
@@ -310,9 +349,13 @@ export class Monitor {
     const absentRooms = night.engine.absentRooms();
     const absentCams = this.rooms.map((r, i) => (absentRooms.includes(r.id) ? i : -1)).filter((i) => i >= 0);
     const corridorNo = this.corridorCam + 1;
+    const unknownCam = night.unknown ? this.rooms.findIndex((r) => r.id === night.unknown.room) : -1;
     let warn = '';
     let warnCls = '';
-    if (threat) {
+    if (unknownCam >= 0) {
+      warn = t('hud.unknown', { n: unknownCam + 1 });
+      warnCls = 'hint';
+    } else if (threat) {
       warn = t(threat.stage === 'door' ? 'hud.door' : 'hud.corridor', { n: corridorNo });
       warnCls = 'alert';
     } else if (absentCams.length) {
@@ -330,7 +373,7 @@ export class Monitor {
       this.hud.warn.className = `warn-body ${warnCls}`;
     }
 
-    const hintCam = night.hint ? night.hint.cam - 1 : -1;
+    const hintCam = unknownCam >= 0 ? unknownCam : night.hint ? night.hint.cam - 1 : -1;
     const threatCam = threat ? this.corridorCam : -1;
     const lostCam = night.signalLoss ? this.rooms.findIndex((r) => r.id === night.signalLoss.room) : -1;
     const sel = `${camIndex}:${hintCam}:${threatCam}:${lostCam}:${absentCams.join(',')}`;

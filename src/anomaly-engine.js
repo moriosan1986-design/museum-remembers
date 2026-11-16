@@ -7,6 +7,8 @@
 //  - at most config.maxActive at once (every stage counts)
 //  - interval spawnMin..spawnMax seconds from the previous spawn, seeded random
 //  - scripted anomalies (config.scripted) come first, at their time (or as soon as the room is not watched)
+//  - 'theory' anomalies never seen in earlier nights (seen) come before the others; while this night has shown
+//    fewer than config.newTheory of them, the next anomaly is one of them (if one can be placed)
 //
 // Stages (seconds are night settings, data/nights.js)
 //  'anomaly'  : the exhibit looks different. Reporting the exhibit fixes it.
@@ -27,13 +29,15 @@ export const SHADOW = '@shadow'; // exhibit id used to report the figure in the 
 const THREAT = ['corridor', 'door'];
 
 export class AnomalyEngine {
-  constructor({ rooms, anomalies, config, seed }) {
+  constructor({ rooms, anomalies, config, seed, seen = [] }) {
     this.rooms = rooms;
     this.defs = anomalies;
     this.config = config;
     this.rng = createRng(seed);
     this.active = []; // [{ def, at, stage, age }]
     this.used = new Set();
+    this.seenBefore = new Set(seen); // theory ids met in earlier nights
+    this.stopped = false; // true -> no more spawns, nothing moves (night 5 finale)
     this.scripted = (config.scripted || []).map((s) => ({ ...s, done: false }));
     this.nextAt = this.scripted.length ? Infinity : this.interval(0);
     this.version = 0;
@@ -114,14 +118,33 @@ export class AnomalyEngine {
     return this.add(def, t);
   }
 
+  isNewTheory(d) {
+    return d.kind === 'theory' && !this.seenBefore.has(d.id);
+  }
+
+  // Theory anomalies shown this night that no earlier night had shown
+  newTheoryCount() {
+    return this.defs.filter((d) => this.used.has(d.id) && this.isNewTheory(d)).length;
+  }
+
   choose(viewedRoom) {
     const open = this.defs.filter((d) => this.canPlace(d, viewedRoom));
     if (!open.length) return null;
     const wantTheory = this.rng.next() < this.config.theoryRatio;
+    const unseen = open.filter((d) => this.isNewTheory(d) && !this.used.has(d.id));
+    if (unseen.length && this.newTheoryCount() < (this.config.newTheory || 0)) return this.rng.pick(unseen);
     let pool = open.filter((d) => (d.kind === 'theory') === wantTheory);
     if (!pool.length) pool = open;
     const fresh = pool.filter((d) => !this.used.has(d.id));
-    return this.rng.pick(fresh.length ? fresh : pool);
+    const never = fresh.filter((d) => this.isNewTheory(d));
+    return this.rng.pick(never.length ? never : fresh.length ? fresh : pool);
+  }
+
+  // Night 5 finale: every anomaly goes away and nothing new comes
+  stopAll() {
+    this.stopped = true;
+    this.active = [];
+    this.version++;
   }
 
   // Move entry to the next stage. Carries the overshoot of this step only (keeps timing exact
@@ -175,6 +198,7 @@ export class AnomalyEngine {
     const events = [];
     const dt = Math.max(0, t - this.lastT);
     this.lastT = t;
+    if (this.stopped) return events;
     this.progress(dt, viewedRoom, events);
 
     let pendingScript = false;
