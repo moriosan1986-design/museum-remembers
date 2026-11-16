@@ -1,5 +1,6 @@
 // Placeholder silhouettes (SVG). Each shape lives in a 200 x 120 box, feet on y = 116.
-// Replace with real art by setting `image: true` on the exhibit in data/rooms.js.
+// Used for every exhibit look that has no picture. To use real art instead, put the file in
+// assets/exhibits/ and list it in data/art-manifest.js.
 
 export const VIEW_W = 200;
 export const VIEW_H = 120;

@@ -162,6 +162,12 @@ export function exhibitHtml(it, m = art) {
   );
 }
 
+// All exhibits of one view (viewState().items), as the camera draws them. No DOM needed.
+// Wrap exhibitHtml: map would pass the index as its second argument (the art list).
+export function sceneHtml(items) {
+  return items.map((it) => exhibitHtml(it)).join('');
+}
+
 // The room behind the exhibits: its background picture if listed, else the theme colours
 export function roomBackHtml(room, m = art) {
   if (hasRoom(room.id, m)) return `<div class="room-bg" style="background-image:url('${esc(roomSrc(room.id))}')"></div>`;
@@ -410,7 +416,7 @@ export class Monitor {
       const sh = shadowState(night.threat, (r, e) => this.findExhibit(r, e));
       if (sh) html += shadowHtml(sh);
     }
-    html += items.map(exhibitHtml).join('');
+    html += sceneHtml(items);
     this.scene.innerHTML = html;
     this.feed.classList.toggle('dark', dark);
     this.feed.classList.toggle('missing', missing);
