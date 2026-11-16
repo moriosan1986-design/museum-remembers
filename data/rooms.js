@@ -65,8 +65,8 @@ export const rooms = [
     theme: { wall: '#16252e', floor: '#0f171d', accent: '#2c4a5c' },
     exhibits: [
       { id: 'elasmosaurus', nameKey: 'ex.elasmosaurus', x: 33, y: 56, w: 54, foot: 0.14, head: 0.45, look: { now: 'elasmosaurus', old: 'elasmosaurus-head' }, kind: 'model', hang: true },
-      { id: 'pteranodon', nameKey: 'ex.pteranodon', x: 74, y: 38, w: 30, look: { now: 'pteranodon', old: null }, kind: 'model', hang: true },
-      { id: 'mosasaurus', nameKey: 'ex.mosasaurus', x: 66, y: 92.5, w: 50, look: { now: 'mosasaurus', old: 'mosasaurus-fringe' }, kind: 'model' },
+      { id: 'pteranodon', nameKey: 'ex.pteranodon', x: 74, y: 38, w: 30, foot: 0.13, head: 0.35, look: { now: 'pteranodon', old: null }, kind: 'model', hang: true },
+      { id: 'mosasaurus', nameKey: 'ex.mosasaurus', x: 70, y: 70, w: 46, foot: 0.16, head: 0.52, look: { now: 'mosasaurus', old: 'mosasaurus-fringe' }, kind: 'model', hang: true },
     ],
   },
   {
@@ -74,9 +74,9 @@ export const rooms = [
     nameKey: 'room.preplab',
     theme: { wall: '#22262a', floor: '#16191b', accent: '#454c52' },
     exhibits: [
-      { id: 'triceratops-skull', nameKey: 'ex.triceratops-skull', x: 21, y: 92.5, w: 30, look: { now: 'triceratops-skull', old: null }, kind: 'skeleton' },
-      { id: 'skeleton', nameKey: 'ex.skeleton', x: 66, y: 78, w: 46, look: { now: 'skeleton', old: null }, kind: 'skeleton' },
-      { id: 'workbench', nameKey: 'ex.workbench', x: 82, y: 92.5, w: 32, look: { now: 'workbench', old: null }, kind: 'skeleton' },
+      { id: 'triceratops-skull', nameKey: 'ex.triceratops-skull', x: 21, y: 92.5, w: 30, foot: 0.05, head: 0.05, look: { now: 'triceratops-skull', old: null }, kind: 'skeleton' },
+      { id: 'skeleton', nameKey: 'ex.skeleton', x: 68, y: 78, w: 54, foot: 0.21, head: 0.21, look: { now: 'skeleton', old: null }, kind: 'skeleton' },
+      { id: 'workbench', nameKey: 'ex.workbench', x: 82, y: 92.5, w: 32, foot: 0.06, head: 0.06, look: { now: 'workbench', old: null }, kind: 'skeleton' },
     ],
   },
   {

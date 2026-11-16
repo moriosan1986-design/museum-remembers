@@ -1194,7 +1194,7 @@ const roomOf = (id) => rooms.find((r) => r.id === id);
   const notListed = artFiles.filter((f) => !want.includes(f));
   check('art list: every listed picture exists', notThere.length === 0, notThere.join(', '));
   check('art list: every picture in assets/ is listed', notListed.length === 0, notListed.join(', '));
-  check('art list: the 13 pictures of now', art.now.length === 13 && ['trex', 'iguanodon', 'velociraptor', 'spinosaurus', 'oviraptor', 'apatosaurus', 'diplodocus', 'brachiosaurus', 'stegosaurus', 'coelophysis', 'plateosaurus', 'eoraptor', 'elasmosaurus'].every((id) => art.now.includes(id)));
+  check('art list: the first 13 pictures of now are still listed', art.now.length >= 13 && ['trex', 'iguanodon', 'velociraptor', 'spinosaurus', 'oviraptor', 'apatosaurus', 'diplodocus', 'brachiosaurus', 'stegosaurus', 'coelophysis', 'plateosaurus', 'eoraptor', 'elasmosaurus'].every((id) => art.now.includes(id)));
   check('art list: has old2 (second old looks)', Array.isArray(art.old2) && OLD_VARIANTS.join() === 'old,old2');
   for (const k of ['now', 'old', 'old2', 'rooms']) check(`art list: ${k} has no duplicates`, new Set(art[k]).size === art[k].length);
   check('art list: now / old / old2 ids are exhibits', [...art.now, ...art.old, ...art.old2].every((id) => !!exOf(id)), [...art.now, ...art.old, ...art.old2].filter((id) => !exOf(id)).join(', '));
@@ -1252,7 +1252,7 @@ const roomOf = (id) => rooms.find((r) => r.id === id);
   check('art exhibit showing the old silhouette: game pedestal under it', art.old.includes('trex') || (hasPed(html('trex')) && html('trex').includes('<svg')));
   run(night, AT.absent + 5, 'triassic');
   check('art exhibit that left: game pedestal + plaque stay, figure hidden', night.engine.stageOf('trex-upright') === 'absent' && hasPed(html('trex')) && sceneHtml(view()).includes('class="rail-plaque" data-ex="trex"') && html('trex').includes('figure gone'));
-  check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('mosasaurus')))) && !hasPed(exhibitHtml(base(exOf('pteranodon')))));
+  check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('skeleton')), { now: [], old: [], unknown: false, rooms: [] })) && !hasPed(exhibitHtml(base(exOf('pteranodon')), { now: [], old: [], unknown: false, rooms: [] })));
   const vanish = anomalies.find((a) => a.effect.type === 'vanish' && art.now.includes(a.exhibit));
   if (vanish) check(`vanish (${vanish.id}) is not "left its pedestal": no game pedestal`, !hasPed(exhibitHtml(viewState(roomOf(vanish.room), [vanish]).items.find((i) => i.ex.id === vanish.exhibit))));
 }

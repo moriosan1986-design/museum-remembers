@@ -26,6 +26,11 @@ export const art = {
     'spinosaurus',
     'oviraptor',
     'elasmosaurus',
+    'mosasaurus',
+    'pteranodon',
+    'triceratops-skull',
+    'skeleton',
+    'workbench',
   ],
   old: [
     'trex',
@@ -36,11 +41,13 @@ export const art = {
     'diplodocus',
     'brachiosaurus',
     'stegosaurus',
+    'plateosaurus',
+    'mosasaurus',
+    'apatosaurus',
   ],
-  // (iguanodon_old2.webp is to come: add 'iguanodon' here with the file)
-  old2: [],
-  unknown: false,
-  rooms: ['jurassic', 'cretaceous'],
+  old2: ['iguanodon'],
+  unknown: true,
+  rooms: ['triassic', 'jurassic', 'cretaceous', 'seasky', 'preplab', 'corridor'],
 };
 
 // Room id -> background file name (room_<name>.webp) where they differ
