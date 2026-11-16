@@ -1,6 +1,6 @@
 // Title, night intro (security log), result, archive, ending and pause screens (DOM only, text from i18n).
 
-import { t, LANGS, getLang } from './i18n.js';
+import { t, LANGS, getLang, isTouchText } from './i18n.js';
 import { cardText } from '../data/archive.js';
 import { rooms } from '../data/rooms.js';
 import { anomalyById, oldVariant } from '../data/anomalies.js';
@@ -45,6 +45,7 @@ function soundRowHtml(on) {
 // How to play: the museum's posted "Night Security: Rules" (three lines), then the controls, small.
 // What an anomaly is, or which kinds there are, is not told: finding that out is the game.
 // cls: extra class (where it is shown: title / pause).
+// Touch layout: the controls by tapping (howto.controls.touch), and no Sticky Keys note (there are no keys).
 export const HOWTO_RULES = ['howto.rule.1', 'howto.rule.2', 'howto.rule.3'];
 export function howtoHtml(cls = '') {
   return (
@@ -52,7 +53,7 @@ export function howtoHtml(cls = '') {
     `<div class="rules-title">${esc(t('howto.title'))}</div>` +
     `<ol class="rules-list">${HOWTO_RULES.map((k) => `<li>${esc(t(k))}</li>`).join('')}</ol>` +
     `<div class="rules-controls">${esc(t('howto.controls'))}</div>` +
-    `<div class="rules-note">${esc(t('howto.sticky'))}</div>` +
+    (isTouchText() ? '' : `<div class="rules-note">${esc(t('howto.sticky'))}</div>`) +
     `</div>`
   );
 }

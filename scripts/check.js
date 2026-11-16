@@ -14,7 +14,9 @@ import { shapes } from '../src/silhouettes.js';
 import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals } from '../src/storage.js';
-import { parseParams } from '../src/params.js';
+import { parseParams, touchMode, portraitBlocked, pauseForPortrait, TOUCH_SHORT_SIDE } from '../src/params.js';
+import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight } from '../src/camera.js';
+import { setTouchText, t } from '../src/i18n.js';
 import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
 import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding } from '../src/screens.js';
@@ -2213,6 +2215,231 @@ section('view / params');
   const d = parseParams('');
   check('params defaults', d.night === null && d.fast === 1 && d.seed === null && d.anomaly === null && d.lang === null && d.reset === false, JSON.stringify(d));
   check('bad params ignored', parseParams('?fast=abc&lang=fr&night=0').fast === 1 && parseParams('?lang=fr').lang === null);
+}
+
+// ---------- touch layout (phones held sideways) ----------
+section('touch layout');
+// A short fingerprint of a long text (FNV-1a, 32 bit)
+const fingerprint = (s) => {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(16);
+};
+// Every rail (and wall plaque) the PC layout draws: all rooms x en / ja x normal, each anomaly, all duplicates, absent, night 5
+const pcRailText = () => {
+  const langWas = getLang();
+  const guard = nightConfig(LAST_NIGHT).fixtures.map((f) => ({ room: f.room, ex: f.exhibit }));
+  let s = '';
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const room of rooms.filter((r) => !r.corridor)) {
+      const mine = anomalies.filter((a) => a.room === room.id && a.exhibit);
+      const states = [[], ...mine.map((a) => [a]), mine.filter((a) => a.effect.type === 'duplicate')];
+      const extra = guard.filter((g) => g.room === room.id).map((g) => g.ex);
+      for (const defs of states) for (const ex of [[], extra]) s += sceneHtml(viewState(room, defs, [], ex).items);
+      for (const e of room.exhibits) s += sceneHtml(viewState(room, [], [e.id]).items);
+    }
+  }
+  setLang(langWas);
+  return s;
+};
+const PC_RAIL_PRINT = 'ad28c8e9'; // taken before the touch layout was added
+const PC_SIDE_PRINT = '1130b60b'; // the side panel markup of Monitor.build(), moved as it was into sideHtml()
+check('PC (no touch): plaque rail and wall plaque exactly as before', fingerprint(pcRailText()) === PC_RAIL_PRINT, fingerprint(pcRailText()));
+{
+  // when the touch layout is on
+  check(`touch: finger and short side under ${TOUCH_SHORT_SIDE}`, TOUCH_SHORT_SIDE === 600 && touchMode(null, { coarse: true, width: 844, height: 390 }) === true && touchMode(null, { coarse: true, width: 390, height: 844 }) === true && touchMode(null, { coarse: true, width: 800, height: 360 }) === true);
+  check('touch: not with a mouse, not on a tablet (short side 600+)', touchMode(null, { coarse: false, width: 844, height: 390 }) === false && touchMode(null, { coarse: true, width: 1024, height: 768 }) === false && touchMode(null, { coarse: true, width: 960, height: 600 }) === false && touchMode(null, { coarse: true, width: 1000, height: 599 }) === true);
+  check('touch: ?touch=1 forces it on, ?touch=0 off', touchMode(true, { coarse: false, width: 1920, height: 1080 }) === true && touchMode(false, { coarse: true, width: 844, height: 390 }) === false);
+  check('?touch=1 / 0 / other', parseParams('?touch=1').touch === true && parseParams('?touch=0').touch === false && parseParams('?touch=yes').touch === null && parseParams('').touch === null);
+  check('upright only blocks in the touch layout', portraitBlocked(true, { width: 390, height: 844 }) === true && portraitBlocked(true, { width: 844, height: 390 }) === false && portraitBlocked(false, { width: 390, height: 844 }) === false);
+}
+{
+  // the touch rail: every room x en / ja x the states of the PC rail checks, plus night 5
+  const meets = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  const crosses = (s, b) => {
+    for (let k = 0; k <= 200; k++) {
+      const x = s.x1 + ((s.x2 - s.x1) * k) / 200;
+      const y = s.y1 + ((s.y2 - s.y1) * k) / 200;
+      if (x > b.x0 && x < b.x1 && y > b.y0 && y < b.y1) return true;
+    }
+    return false;
+  };
+  const label = (p) => `${p.it.ex.id}${p.it.copy ? ' copy' : ''}`;
+  const guard = nightConfig(LAST_NIGHT).fixtures.map((f) => ({ room: f.room, ex: f.exhibit }));
+  const langWas = getLang();
+  setTouchLayout(true);
+  const R = railMetrics();
+  const top = railTop();
+  const gap = R.gap * FEED.w;
+  const bad = { body: [], apart: [], frame: [], order: [], count: [], wall: [], above: [], dupNext: [], small: [], wallSmall: [], still: [] };
+  let walls = 0;
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const room of rooms.filter((r) => !r.corridor)) {
+      const mine = anomalies.filter((a) => a.room === room.id && a.exhibit);
+      const dups = mine.filter((a) => a.effect.type === 'duplicate');
+      const labels = mine.filter((a) => a.effect.type === 'label');
+      const longest = Object.values(
+        labels.reduce((acc, a) => {
+          const cur = acc[a.exhibit];
+          if (!cur || String(dict[lang][a.effect.labelKey]).length > String(dict[lang][cur.effect.labelKey]).length) acc[a.exhibit] = a;
+          return acc;
+        }, {}),
+      );
+      const states = [
+        { name: 'normal', defs: [] },
+        ...mine.map((a) => ({ name: a.id, defs: [a] })),
+        { name: 'all duplicates + longest plaques', defs: [...dups, ...longest.filter((l) => !dups.some((d) => d.exhibit === l.exhibit))] },
+        ...room.exhibits.map((e) => ({ name: `${e.id} absent`, defs: [], absent: [e.id] })),
+      ];
+      const extra = guard.filter((g) => g.room === room.id).map((g) => g.ex);
+      const normalAt = {};
+      for (const withGuard of extra.length ? [false, true] : [false]) {
+        for (const st of states) {
+          const tag = `${lang} ${room.id} ${st.name}${withGuard ? ' (night 5)' : ''}`;
+          const items = viewState(room, st.defs, st.absent || [], withGuard ? extra : []).items;
+          const lays = items.map((it) => ({ it, l: exhibitLayout(it) }));
+          const rail = railLayout(items);
+          if (rail.length !== items.filter((it) => it.ex.kind !== 'plaque').length) bad.count.push(tag);
+          for (const p of rail) {
+            for (const { it, l } of lays) if (meets(p, l.body)) bad.body.push(`${tag}: plaque of ${label(p)} on ${it.ex.id}`);
+            if (p.x0 < 0 || p.x1 > FEED.w || p.y0 < top - 1e-6 || p.y1 > FEED.h + 1e-6) bad.frame.push(`${tag}: ${label(p)}`);
+            if (p.y1 - p.y0 < R.plaqueH - 1e-6) bad.small.push(`${tag}: ${label(p)}`);
+          }
+          const byX = [...rail].sort((a, b) => a.x0 - b.x0);
+          for (let i = 1; i < byX.length; i++) if (byX[i].x0 < byX[i - 1].x1 + gap - 1e-6) bad.apart.push(`${tag}: ${label(byX[i - 1])} / ${label(byX[i])}`);
+          for (let i = 1; i < byX.length; i++) if (byX[i].anchor.x < byX[i - 1].anchor.x - 1e-6) bad.order.push(`${tag}: ${label(byX[i - 1])} before ${label(byX[i])}`);
+          for (const { it, l } of lays) if (it.ex.kind !== 'plaque' && l.body.y1 > top + 1e-6) bad.above.push(`${tag}: ${it.ex.id}`);
+          for (const { it, l } of lays.filter((x) => x.it.ex.kind === 'plaque')) {
+            walls++;
+            if (l.plaque.y1 - l.plaque.y0 < TOUCH.wall.minH - 1e-6) bad.wallSmall.push(tag);
+            if (l.plaque.x0 < 0 || l.plaque.x1 > FEED.w || l.plaque.y0 < 0) bad.frame.push(`${tag}: wall plaque`);
+            for (const o of lays) if (o.it !== it && meets(l.plaque, o.l.body)) bad.wall.push(`${tag}: on ${o.it.ex.id}`);
+            for (const p of rail) if (crosses({ x1: (p.x0 + p.x1) / 2, y1: p.y0, x2: p.anchor.x, y2: p.anchor.y }, l.plaque)) bad.wall.push(`${tag}: line of ${label(p)}`);
+            for (const p of rail) if (meets(l.plaque, p)) bad.wall.push(`${tag}: on plaque of ${label(p)}`);
+          }
+          for (const d of st.defs.filter((a) => a.effect.type === 'duplicate')) {
+            const ids = byX.map(label);
+            if (Math.abs(ids.indexOf(d.exhibit) - ids.indexOf(`${d.exhibit} copy`)) !== 1) bad.dupNext.push(`${tag}: ${ids.join(',')}`);
+          }
+          const centre = (p) => Math.round(((p.x0 + p.x1) / 2) * 10) / 10;
+          if (st.name === 'normal' && !withGuard) for (const p of rail) normalAt[label(p)] = centre(p);
+          if (st.defs.length === 1 && st.defs[0].effect.type === 'label') {
+            const p = rail.find((q) => q.it.ex.id === st.defs[0].exhibit);
+            if (!p || centre(p) !== normalAt[label(p)]) bad.still.push(tag);
+          }
+        }
+      }
+    }
+  }
+  setLang(langWas);
+  check('touch rail: no plaque on any exhibit, en + ja, duplicated / rewritten / absent / night 5', bad.body.length === 0, bad.body.slice(0, 6).join(' | '));
+  check(`touch rail: plaques at least ${gap}px apart`, bad.apart.length === 0, bad.apart.slice(0, 6).join(' | '));
+  check('touch rail: plaques (and the wall plaque) inside the feed', bad.frame.length === 0, bad.frame.slice(0, 6).join(' | '));
+  check('touch rail: plaques in the order the exhibits stand', bad.order.length === 0, bad.order.slice(0, 6).join(' | '));
+  check('touch rail: one plaque per exhibit and per copy', bad.count.length === 0, bad.count.slice(0, 6).join(' | '));
+  check('touch rail: every exhibit ends above the rail', bad.above.length === 0, bad.above.slice(0, 6).join(' | '));
+  check('touch rail: a duplicate plaque right next to its original', bad.dupNext.length === 0, bad.dupNext.slice(0, 6).join(' | '));
+  check('touch rail: a rewritten plaque stays where it was', bad.still.length === 0, bad.still.slice(0, 6).join(' | '));
+  check('touch wall plaque: on no exhibit, plaque or leader line', walls > 0 && bad.wall.length === 0, bad.wall.slice(0, 6).join(' | '));
+  check(`touch rail: plaques ${R.plaqueH} px high`, bad.small.length === 0, bad.small.slice(0, 6).join(' | '));
+  check(`touch wall plaque: ${TOUCH.wall.minH} px high or more`, bad.wallSmall.length === 0, bad.wallSmall.slice(0, 3).join(' | '));
+  // 54 px is all the room under the front row (y 92.5 % = 666 px), the most a plaque can have without covering it
+  const lowest = Math.max(...rooms.flatMap((r) => r.exhibits.filter((e) => e.kind !== 'plaque').map((e) => exhibitLayout({ ex: e, dx: 0, dy: 0, labelKey: e.nameKey }).body.y1)));
+  check('touch rail: plaques take all the room under the front row (54 px, 17 px text)', R.plaqueH === 54 && Math.abs(FEED.h - lowest - R.plaqueH) < 1e-6 && Math.abs(top - lowest) < 1e-6 && R.font === 17, `${lowest}`);
+  check('touch rail: bigger than on PC', R.plaqueH > RAIL.plaqueH && R.font > 12);
+  setTouchLayout(false);
+  check('touch off again: the PC rail exactly as before', !isTouchLayout() && fingerprint(pcRailText()) === PC_RAIL_PRINT && railMetrics() === RAIL && railTop() === RAIL_TOP);
+}
+{
+  // style.css draws the touch sizes of src/camera.js TOUCH, only under html.touch
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  const rule = (sel) => ((css.match(new RegExp(`(^|\\n)${sel.replace(/[.()*>]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const num = (sel, prop) => Number(((rule(sel).match(new RegExp(`(^|[;\\s])${prop}:\\s*(-?[\\d.]+)`)) || [])[2]));
+  const R = TOUCH.rail;
+  const S = TOUCH.side;
+  check('touch CSS: rail plaque height / text / padding as laid out', num('html.touch .rail-plaque', 'height') === R.plaqueH && num('html.touch .rail-plaque', 'font-size') === R.font && /padding:\s*0 10px/.test(rule('html.touch .rail-plaque')) && R.pad === 10 * 2 + 1 * 2);
+  check('touch CSS: rail band as laid out', /height:\s*7\.5%/.test(rule('html.touch .rail-band')) && R.h === 0.075);
+  check('touch CSS: wall plaque text / height as laid out', num('html.touch .exhibit.wall-plaque .plaque', 'font-size') === TOUCH.wall.font && num('html.touch .exhibit.wall-plaque .plaque', 'min-height') === TOUCH.wall.minH);
+  check('touch CSS: side panel parts as laid out', num('html.touch .side', 'gap') === S.gap && /padding:\s*10px/.test(rule('html.touch .side')) && S.pad === 10 && num('html.touch .side .dawn', 'height') === S.dawn && num('html.touch .side .night-label', 'height') === S.night && num('html.touch .side .cam-btn', 'height') === S.camH && num('html.touch .side .cams', 'gap') === S.camGap && /repeat\(2,/.test(rule('html.touch .side .cams')) && S.camCols === 2 && num('html.touch .side .archive-photo-btn', 'height') === S.archiveH && num('html.touch .side .warn-body', 'height') === S.warnH && num('html.touch .side .reported', 'height') === S.reported && num('html.touch .side .pause-btn', 'height') === S.pauseH);
+  check('touch CSS: the dawn block adds up (label 14 + clock 46 + 2 + bar 14)', num('html.touch .side .dawn-label', 'line-height') + num('html.touch .side .clock', 'line-height') + num('html.touch .side .dawn-bar', 'margin-top') + num('html.touch .side .dawn-bar', 'height') === S.dawn);
+  check('touch CSS: no ◀ ▶ and no side titles', /display:\s*none/.test(rule('html.touch .side .side-title, html.touch .side .cam-step')));
+  check('touch CSS: buttons a finger can press', num('html.touch .btn', 'min-height') >= TOUCH.minPress && num('html.touch .btn.small', 'min-height') >= TOUCH.minPress && num('html.touch .archive-item', 'min-height') >= TOUCH.minPress && TOUCH.minPress === 84);
+  check('touch CSS: text about 22 px', num('html.touch .btn', 'font-size') >= 22 && num('html.touch .osd', 'font-size') >= 22 && num('html.touch .card-text', 'font-size') >= 22 && num('html.touch .log-text', 'font-size') >= 22 && num('html.touch .rules-list', 'font-size') >= 22);
+  check('touch CSS: long screens scroll in their own frame', /overflow-y:\s*auto/.test(rule('html.touch .title-wrap, html.touch .result-wrap, html.touch .pause-wrap, html.touch .intro-wrap.with-log')) && /touch-action:\s*pan-y/.test(rule('html.touch .howto, html.touch .archive-list, html.touch .archive-detail, html.touch .ending-wrap')));
+  // the touch section: every rule under html.touch (the PC layout untouched)
+  const sec = css.slice(css.indexOf('/* ---------- touch layout'));
+  const sels = [...sec.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{[^{}]*\}/g)].map((m) => m[1].trim());
+  const loose = sels.filter((s) => s.split(',').some((x) => !x.trim().startsWith('html.touch ')));
+  check('touch CSS: every rule of the touch section starts with html.touch', sels.length > 40 && loose.length === 0, loose.slice(0, 4).join(' | '));
+  // hover looks only with a mouse
+  const bare = css.replace(/@media \(hover: hover\) \{[^{}]*\{[^{}]*\} \}/g, '').match(/[^{}]*:hover[^{}]*\{/g) || [];
+  check('hover looks only inside @media (hover: hover)', bare.length === 0 && /@media \(hover: hover\) \{ \.btn:hover/.test(css), bare.join(' | '));
+  check('no double-tap zoom, no long-press menu, no text selection', /touch-action:\s*manipulation/.test(rule('html, body')) && /-webkit-touch-callout:\s*none/.test(rule('html, body')) && /user-select:\s*none/.test(rule('html, body')));
+  check('safe area around the stage (a notch), 100dvh', /env\(safe-area-inset-left/.test(rule('#viewport')) && /env\(safe-area-inset-right/.test(rule('#viewport')) && /100dvh/.test(rule('#viewport')) && /env\(safe-area-inset-left/.test(rule('#stage')));
+}
+{
+  // the side panel in the touch layout: 6 cameras 2 x 3, archive photo and pause, all 84 px+, within 720 px
+  const S = TOUCH.side;
+  const html = sideHtml(rooms);
+  const cams = (html.match(/class="cam-btn"/g) || []).length;
+  check('touch side: 6 camera buttons, archive photo, pause in the panel', cams === 6 && html.includes('archive-photo-btn') && html.includes('pause-btn'));
+  check('touch side: cameras, archive photo and pause each 84 px high or more', [S.camH, S.archiveH, S.pauseH].every((h) => h >= TOUCH.minPress));
+  const total = sideTouchHeight(cams);
+  check('touch side: everything fits in 720 px (no scrolling)', total <= S.h && S.h === 720, `${total}px`);
+  check('touch side: 3 rows of cameras', Math.ceil(cams / S.camCols) === 3);
+  check('PC side panel markup as before', fingerprint(html) === PC_SIDE_PRINT, fingerprint(html));
+  check('the monitor builds the side panel from sideHtml', /sideHtml\(this\.rooms\)/.test(readFileSync(join(ROOT, 'src/camera.js'), 'utf8')));
+}
+{
+  // upright: the night stops (as the pause), and stays stopped until resumed
+  check('upright on the monitor -> pause', pauseForPortrait({ blocked: true, screen: 'monitor', paused: false }) === true);
+  check('upright elsewhere / already paused / sideways -> nothing to do', pauseForPortrait({ blocked: true, screen: 'title', paused: false }) === false && pauseForPortrait({ blocked: true, screen: 'monitor', paused: true }) === false && pauseForPortrait({ blocked: false, screen: 'monitor', paused: false }) === false);
+  // the loop of main.js, by hand: check first, then the night runs only when not paused
+  const night = makeNight(3, { ...n1, scripted: [], spawnMin: 1e6, spawnMax: 1e6 });
+  const g = { screen: 'monitor', paused: false };
+  const step = (blocked) => {
+    if (pauseForPortrait({ blocked, screen: g.screen, paused: g.paused })) g.paused = true;
+    if (!g.paused) night.update(1 / 60, 'triassic');
+  };
+  for (let i = 0; i < 60; i++) step(false);
+  const at = night.remaining;
+  for (let i = 0; i < 600; i++) step(true);
+  const held = night.remaining;
+  for (let i = 0; i < 600; i++) step(false); // sideways again: still paused until "Resume"
+  check('upright: the clock does not run (and not after turning back, until Resume)', g.paused && at < NIGHT_SECONDS && held === at && night.remaining === at, `${at} ${held} ${night.remaining}`);
+  const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  check('main.js: the loop pauses when upright, before the night runs', /if \(pauseForPortrait\(\{ blocked: view\.blocked, screen: game\.screen, paused: game\.paused \}\)\) setPaused\(true\);\s*if \(!game\.paused\) \{/.test(main));
+  check('main.js: turning upright pauses at once (fit -> updateTouch)', /function updateTouch\(\) \{[\s\S]*?pauseForPortrait\([\s\S]*?setPaused\(true\)/.test(main) && /function fit\(\) \{[\s\S]*?updateTouch\(\);/.test(main));
+  check('main.js: "rotate your phone" shown only while upright', /rotateEl\.classList\.toggle\('hidden', !view\.blocked\)/.test(main));
+  check('main.js: <html class="touch"> and both layouts switched together', /classList\.toggle\('touch', touch\)/.test(main) && /setTouchLayout\(touch\)/.test(main) && /setTouchText\(touch\)/.test(main));
+  check('main.js: fit() in the safe area, again on rotation / visualViewport', /paddingLeft/.test(main) && /visualViewport\.addEventListener\('resize', fit\)/.test(main) && /'orientationchange'/.test(main));
+  check('main.js: full screen, then landscape, failures ignored', /requestFullscreen/.test(main) && /lock\('landscape'\)/.test(main) && /\.catch\(\(\) => \{\}\)/.test(main) && (main.match(/tryFullscreen\(\);/g) || []).length === 2);
+  const html = readFileSync(join(ROOT, 'index.html'), 'utf8');
+  check('index.html: the rotate guide with its icon (SVG, no emoji)', /id="rotate" class="rotate hidden"/.test(html) && /<svg class="rotate-icon"/.test(html) && !/[\u{1F300}-\u{1FAFF}]/u.test(html));
+  check('rotate text (en / ja)', dict.en['rotate.text'] === 'Rotate your phone to landscape' && dict.ja['rotate.text'] === 'スマホを横にしてください');
+}
+{
+  // words: tap, not click; no keys in the touch layout
+  const langWas = getLang();
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    setTouchText(true);
+    const how = howtoHtml();
+    check(`touch words: "tap to continue" (${lang})`, t('common.continue') === { en: 'Tap to continue', ja: 'タップで次へ' }[lang] && t('howto.controls') === dict[lang]['howto.controls.touch']);
+    check(`touch How to play: no keys, no Sticky Keys note, tap (${lang})`, !/Shift|Space|Esc|←|クリック|click/i.test(how) && /tap|タップ/i.test(how) && !how.includes('rules-note') && how.includes(dict[lang]['howto.rule.1']), how);
+    setTouchText(false);
+    const pc = howtoHtml();
+    check(`PC How to play unchanged (${lang})`, pc.includes(dict[lang]['howto.controls'].split('\n')[0]) && pc.includes('rules-note'));
+  }
+  setLang(langWas);
+  const touchKeys = Object.keys(dict.en).filter((k) => k.endsWith('.touch'));
+  check('touch texts in both languages, for keys that exist', touchKeys.length >= 2 && touchKeys.every((k) => k in dict.ja && k.slice(0, -6) in dict.en), touchKeys.join(', '));
+  check('touch texts say tap, not click', touchKeys.every((k) => !/click|クリック/i.test(dict.en[k] + dict.ja[k])));
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

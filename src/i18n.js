@@ -28,6 +28,12 @@ export const dict = {
       'Archive photo: Space (3 per night, 3 seconds each)\n' +
       'Pause: Esc',
     'howto.sticky': 'On Windows, pressing Shift five times may open the Sticky Keys dialog. If it appears, choose "No", or use the ← → keys.',
+    'howto.controls.touch':
+      'Switch cameras: tap CAM 1–6 on the right\n' +
+      'Report: tap the exhibit (or its plaque)\n' +
+      'Archive photo: the button on the right (3 per night, 3 seconds each)\n' +
+      'Pause: the Pause button at the bottom right',
+    'rotate.text': 'Rotate your phone to landscape',
 
     'title.night': 'Night',
     'title.archive': 'Archive ({n}/{total})',
@@ -76,6 +82,7 @@ export const dict = {
     'credits.event': 'Made for GitHub Game Off 2026',
     'credits.ai': 'Code and text were written with the help of an AI assistant (Claude).',
     'common.continue': 'Click to continue',
+    'common.continue.touch': 'Tap to continue',
 
     'hud.cameras': 'Cameras',
     'hud.cam': 'CAM {n}',
@@ -208,6 +215,12 @@ export const dict = {
       '昼の記録：Space（一晩に3回、3秒ずつ）\n' +
       '一時停止：Esc',
     'howto.sticky': 'Windows では Shift を5回続けて押すと「固定キー機能」の確認が出ることがあります。出たら「いいえ」を選ぶか、← → キーを使ってください。',
+    'howto.controls.touch':
+      'カメラの切り替え：右の CAM 1〜6 をタップ\n' +
+      '報告：展示（または札）をタップ\n' +
+      '昼の記録：右のボタン（一晩に3回、3秒ずつ）\n' +
+      '一時停止：右下の一時停止ボタン',
+    'rotate.text': 'スマホを横にしてください',
 
     'title.night': '夜',
     'title.archive': 'アーカイブ（{n}/{total}）',
@@ -256,6 +269,7 @@ export const dict = {
     'credits.event': 'GitHub Game Off 2026 参加作品',
     'credits.ai': 'コードと文章の作成に、AI アシスタント（Claude）を利用しています。',
     'common.continue': 'クリックで次へ',
+    'common.continue.touch': 'タップで次へ',
 
     'hud.cameras': 'カメラ',
     'hud.cam': 'CAM {n}',
@@ -387,8 +401,19 @@ export function getLang() {
   return current;
 }
 
+// Touch layout: a key with a "<key>.touch" text shows that one instead (tap, not click; no keys to press)
+let touchText = false;
+export function setTouchText(on) {
+  touchText = !!on;
+}
+export function isTouchText() {
+  return touchText;
+}
+
 export function t(key, params) {
-  let s = dict[current][key];
+  let s;
+  if (touchText) s = dict[current][`${key}.touch`] ?? dict.en[`${key}.touch`];
+  if (s === undefined) s = dict[current][key];
   if (s === undefined) s = dict.en[key];
   if (s === undefined) return key;
   if (params) for (const k of Object.keys(params)) s = s.split(`{${k}}`).join(String(params[k]));

@@ -5,12 +5,12 @@ import { anomalies, anomalyById } from '../data/anomalies.js';
 import { NIGHT_SECONDS, LAST_NIGHT, nightConfig } from '../data/nights.js';
 import { cards, cardById } from '../data/archive.js';
 import { logFor, lastLog } from '../data/logs.js';
-import { t, setLang, getLang, detectLang } from './i18n.js';
+import { t, setLang, getLang, detectLang, setTouchText } from './i18n.js';
 import * as storage from './storage.js';
-import { parseParams } from './params.js';
+import { parseParams, touchMode, portraitBlocked, pauseForPortrait } from './params.js';
 import { randomSeed } from './rng.js';
 import { Night } from './night.js';
-import { Monitor, explainKey } from './camera.js';
+import { Monitor, explainKey, setTouchLayout } from './camera.js';
 import { renderTitle, renderIntro, renderResult, renderPause, renderArchive, renderEnding, cardLine, playFail, FAIL_TIMING } from './screens.js';
 import { peekArtHtml } from './threat-art.js';
 import * as audio from './audio.js';
@@ -24,7 +24,9 @@ const saved = storage.load();
 setLang(params.lang || saved.lang || detectLang(window.navigator));
 
 const $ = (id) => document.getElementById(id);
+const viewportEl = $('viewport');
 const stage = $('stage');
+const rotateEl = $('rotate'); // "rotate your phone" over everything (touch layout held upright)
 const screens = {
   title: $('screen-title'),
   intro: $('screen-intro'),
@@ -91,15 +93,81 @@ function persist() {
 function applyLangToDocument() {
   document.documentElement.lang = getLang();
   document.title = t('title.name');
+  rotateEl.querySelector('.rotate-text').textContent = t('rotate.text');
 }
 
-// ---------- scaling ----------
+// ---------- scaling, touch layout ----------
+// touch  : phones held sideways (finger, short side under 600 px; ?touch=1 / 0 forces it) -> <html class="touch">
+// blocked: touch layout held upright -> only "rotate your phone" shows, the night stops as when paused
+const view = { touch: false, blocked: false, booted: false };
+
+// The stage (1280 x 720) scaled to fit inside #viewport (100dvh high, minus the safe-area insets of a notch)
 function fit() {
-  const s = Math.min(window.innerWidth / 1280, window.innerHeight / 720);
+  const cs = window.getComputedStyle(viewportEl);
+  const pad = (k) => parseFloat(cs[k]) || 0;
+  const w = viewportEl.clientWidth - pad('paddingLeft') - pad('paddingRight');
+  const h = viewportEl.clientHeight - pad('paddingTop') - pad('paddingBottom');
+  const s = Math.min(w / 1280, h / 720);
   stage.style.transform = `translate(-50%, -50%) scale(${s})`;
+  updateTouch();
 }
-window.addEventListener('resize', fit);
-fit();
+
+function updateTouch() {
+  const size = { width: window.innerWidth, height: window.innerHeight };
+  const coarse = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+  const touch = touchMode(params.touch, { coarse, ...size });
+  if (touch !== view.touch) {
+    view.touch = touch;
+    document.documentElement.classList.toggle('touch', touch);
+    setTouchLayout(touch);
+    setTouchText(touch);
+    if (view.booted) relayoutScreens();
+  }
+  view.blocked = portraitBlocked(touch, size);
+  rotateEl.classList.toggle('hidden', !view.blocked);
+  if (pauseForPortrait({ blocked: view.blocked, screen: game.screen, paused: game.paused })) setPaused(true);
+}
+
+// The touch layout went on / off: draw again what shows its plaques or its words
+function relayoutScreens() {
+  monitor.relayout();
+  monitor.applyText();
+  if (game.paused) setPaused(true);
+  else if (game.screen === 'title') goTitle();
+}
+
+for (const type of ['resize', 'orientationchange', 'fullscreenchange']) window.addEventListener(type, fit);
+if (window.visualViewport) window.visualViewport.addEventListener('resize', fit);
+if (window.matchMedia) {
+  const mq = window.matchMedia('(pointer: coarse)');
+  if (mq.addEventListener) mq.addEventListener('change', fit);
+}
+
+// Touch layout: "Start" / "Begin the shift" try full screen, then landscape. Both often fail
+// (iPhone Safari, the itch.io iframe…): that is fine, nothing is shown, play goes on as it is.
+function tryFullscreen() {
+  if (!view.touch) return;
+  try {
+    const el = document.documentElement;
+    if (document.fullscreenElement || document.webkitFullscreenElement) return;
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) return;
+    Promise.resolve(req.call(el))
+      .then(() => {
+        const o = window.screen && window.screen.orientation;
+        if (o && o.lock) return o.lock('landscape');
+        return null;
+      })
+      .catch(() => {});
+  } catch (e) {
+    // not allowed here
+  }
+}
+
+// no long-press menu (save image…) in the touch layout
+window.addEventListener('contextmenu', (e) => {
+  if (view.touch) e.preventDefault();
+});
 
 // ---------- screens ----------
 function show(name) {
@@ -153,7 +221,10 @@ function goTitle() {
     endings: saved.endings,
     trueEnding: !!saved.trueEnding,
     onArchive: () => goArchive(),
-    onStart: () => startNight(game.nightNo),
+    onStart: () => {
+      tryFullscreen(); // in the tap itself (browsers allow it only from a user gesture)
+      startNight(game.nightNo);
+    },
     onLang: (l) => {
       setLang(l);
       saved.lang = getLang();
@@ -180,6 +251,7 @@ function startNight(n) {
     n,
     () => {
       game.skipIntro = null;
+      tryFullscreen(); // "Begin the shift" (from a timer it is simply refused)
       beginMonitor(n);
     },
     logFor(n),
@@ -428,6 +500,8 @@ function frame(now) {
   game.last = now;
   const night = game.night;
   if (!night) return;
+  // held upright (also when the night began behind "rotate your phone"): stopped as when paused
+  if (pauseForPortrait({ blocked: view.blocked, screen: game.screen, paused: game.paused })) setPaused(true);
   if (!game.paused) {
     const viewed = rooms[game.cam].id;
     const events = night.update(dt * params.fast, viewed);
@@ -522,5 +596,7 @@ document.addEventListener('visibilitychange', () => {
 });
 
 applyLangToDocument();
+fit();
+view.booted = true;
 if (params.ending) showDebugEnding(params.ending);
 else goTitle();

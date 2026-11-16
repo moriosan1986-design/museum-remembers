@@ -110,20 +110,56 @@ export const RAIL = { h: 0.07, plaqueH: 22, gap: 0.005, edge: 6 };
 export const RAIL_TOP = FEED.h * (1 - RAIL.h);
 const PLAQUE_PAD = 14; // padding 6 + border 1, left and right
 
-// Estimated width of a text at 12 px: full-width characters 1 em, capitals / digits a bit wider than the rest
-export function textWidth(s) {
+// ---------- touch layout: phones held sideways (main.js sets it with <html class="touch">) ----------
+// The stage is still 1280 x 720 scaled to the screen (about 0.5-0.6 on a phone), so what a finger presses is made
+// bigger in stage pixels. style.css draws the same sizes under html.touch; the tests check that both match.
+//   rail: the plaque rail. plaqueH 54: the front row stands on 92.5 % (666 px), so 720 - 666 px is all the room
+//         under it (no plaque may cover an exhibit). font: text size, pad: padding 10 + border 1, left and right.
+//         The band is the bottom 7.5 % (54 px), the plaque fills it.
+//   wall: the wall plaque (night 5 guard plaque): text size, and at least this tall (a finger's press).
+//         14 px keeps it clear of the skeleton in the Prep Lab (it stays where it is).
+//   side: the side panel (280 x 720), heights of each part from top to bottom (style.css, html.touch .side ...).
+//         The cameras are 2 columns x 3 rows; ◀ ▶ and the "Cameras" / "Warnings" titles are not shown.
+export const TOUCH = {
+  rail: { h: 0.075, plaqueH: 54, gap: 0.005, edge: 6, font: 17, pad: 22 },
+  wall: { font: 14, minH: 56 },
+  side: { h: 720, pad: 10, gap: 6, dawn: 76, night: 18, camH: 84, camGap: 6, camCols: 2, archiveH: 84, warnH: 74, reported: 24, pauseH: 84 },
+  minPress: 84, // buttons pressed with a finger: at least this tall in stage pixels (44 CSS px at a scale of about 0.53)
+};
+let touchLayout = false;
+export function setTouchLayout(on) {
+  touchLayout = !!on;
+}
+export function isTouchLayout() {
+  return touchLayout;
+}
+// The rail as laid out now (PC: RAIL, touch: TOUCH.rail) and the top of its band
+export const railMetrics = () => (touchLayout ? TOUCH.rail : RAIL);
+export const railTop = () => FEED.h * (1 - railMetrics().h);
+
+// Height of the side panel in the touch layout, from its parts (it must fit in 720 px, no scrolling)
+export function sideTouchHeight(camCount, S = TOUCH.side) {
+  const rows = Math.ceil(camCount / S.camCols);
+  const cams = rows * S.camH + (rows - 1) * S.camGap;
+  const parts = [S.dawn, S.night, cams, S.archiveH, S.warnH, S.reported, S.pauseH];
+  return S.pad * 2 + parts.reduce((a, b) => a + b, 0) + (parts.length - 1) * S.gap;
+}
+
+// Estimated width of a text at 12 px (or size px): full-width characters 1 em, capitals / digits a bit wider than the rest
+export function textWidth(s, size = 12) {
   let w = 0;
   for (const c of String(s)) {
     if (c.charCodeAt(0) > 0xff) w += 12.5;
     else if (/[A-Z0-9]/.test(c)) w += 8.2;
     else w += 6.9;
   }
-  return w;
+  return size === 12 ? w : (w * size) / 12;
 }
 
 // Width of a rail plaque with this text (in the language shown now, or lang)
 export function plaqueWidth(labelKey, lang = getLang()) {
   const s = (dict[lang] && dict[lang][labelKey]) || dict.en[labelKey] || labelKey;
+  if (touchLayout) return Math.ceil(textWidth(s, TOUCH.rail.font) + TOUCH.rail.pad);
   return Math.ceil(textWidth(s) + PLAQUE_PAD);
 }
 
@@ -135,20 +171,22 @@ function plaqueKeys(ex) {
   return keys;
 }
 
-// The wall plaque (night 5 guard plaque): stays on the wall, its own box (12 px, line 1.4, 1-2 lines)
+// The wall plaque (night 5 guard plaque): stays on the wall, its own box (12 px, line 1.4, 1-2 lines;
+// touch: TOUCH.wall.font px and at least TOUCH.wall.minH tall)
 function wallPlaqueBox(it) {
   const { ex } = it;
   const cx = ((ex.x + it.dx) / 100) * FEED.w;
   const bottom = ((ex.y + it.dy) / 100) * FEED.h;
+  const size = touchLayout ? TOUCH.wall.font : 12;
   let w = 0;
   let lines = 1;
   for (const lang of ['en', 'ja']) {
     const ls = String(dict[lang][it.labelKey] || it.labelKey).split('\n');
     lines = Math.max(lines, ls.length);
-    w = Math.max(w, ...ls.map(textWidth));
+    w = Math.max(w, ...ls.map((l) => textWidth(l, size)));
   }
   w = Math.ceil(w + 18);
-  const h = lines * 12 * 1.4 + 8;
+  const h = touchLayout ? Math.max(TOUCH.wall.minH, lines * size * 1.4 + 8) : lines * 12 * 1.4 + 8;
   return { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom };
 }
 
@@ -193,8 +231,10 @@ export function exhibitLayout(it, m = art) {
 // plaques that would touch are pushed apart (at least RAIL.gap apart) and kept inside the feed.
 // Returns [{ it, x0, x1, y0, y1, anchor }] in rail order.
 export function railLayout(items, m = art) {
-  const gap = RAIL.gap * FEED.w;
-  const y0 = RAIL_TOP + (FEED.h - RAIL_TOP - RAIL.plaqueH) / 2;
+  const R = railMetrics();
+  const top = touchLayout ? railTop() : RAIL_TOP;
+  const gap = R.gap * FEED.w;
+  const y0 = top + (FEED.h - top - R.plaqueH) / 2;
   const list = items
     .map((it, i) => ({ it, i }))
     .filter(({ it }) => it.ex.kind !== 'plaque')
@@ -215,7 +255,7 @@ export function railLayout(items, m = art) {
       off += p.slot + gap;
     }
     b.w = off - gap;
-    b.x0 = Math.max(RAIL.edge, Math.min(FEED.w - RAIL.edge - b.w, s / b.items.length));
+    b.x0 = Math.max(R.edge, Math.min(FEED.w - R.edge - b.w, s / b.items.length));
   };
   const blocks = [];
   for (const p of list) {
@@ -235,7 +275,7 @@ export function railLayout(items, m = art) {
   for (const b of blocks) {
     for (const p of b.items) {
       const cx = b.x0 + p.off;
-      out.push({ it: p.it, x0: cx - p.w / 2, x1: cx + p.w / 2, y0, y1: y0 + RAIL.plaqueH, anchor: p.anchor });
+      out.push({ it: p.it, x0: cx - p.w / 2, x1: cx + p.w / 2, y0, y1: y0 + R.plaqueH, anchor: p.anchor });
     }
   }
   return out;
@@ -373,6 +413,26 @@ export function explainKey(def) {
 // Gap (ms) between two lines at the bottom of the feed, so they never overlap
 export const LINE_GAP = 350;
 
+// The side panel (the same markup on PC and touch; the touch layout is style.css html.touch .side ...)
+export function sideHtml(rooms) {
+  return (
+    `<aside class="side">` +
+    `<div class="dawn"><div class="dawn-label"></div><div class="clock"></div>` +
+    `<div class="dawn-bar"><div class="dawn-track"><div class="dawn-fill"></div></div><span class="dawn-end">06:00</span></div></div>` +
+    `<div class="night-label"></div>` +
+    `<div class="side-title cams-title"></div>` +
+    `<div class="cams">${rooms
+      .map((r, i) => `<button class="cam-btn" data-cam="${i}"><span class="cam-no"></span><span class="cam-name"></span></button>`)
+      .join('')}</div>` +
+    `<div class="cam-step"><button class="btn small ghost" data-step="-1"></button><button class="btn small ghost" data-step="1"></button></div>` +
+    `<button class="btn small archive-photo-btn" type="button"></button>` +
+    `<div class="side-title warn-title"></div><div class="warn-body"></div>` +
+    `<div class="reported"></div>` +
+    `<button class="btn small ghost pause-btn"></button>` +
+    `</aside>`
+  );
+}
+
 export class Monitor {
   constructor(root, { rooms, onSelectCam, onStep, onReport, onPause, onChoose = () => {}, onArchive = () => {} }) {
     this.root = root;
@@ -414,20 +474,7 @@ export class Monitor {
       `<div class="tip hidden"></div>` +
       `<div class="cue"><svg viewBox="0 0 40 14" aria-hidden="true"><polyline points="0,7 6,7 9,3 12,11 15,1 18,13 21,4 24,10 27,6 30,7 40,7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></div>` +
       `</div>` +
-      `<aside class="side">` +
-      `<div class="dawn"><div class="dawn-label"></div><div class="clock"></div>` +
-      `<div class="dawn-bar"><div class="dawn-track"><div class="dawn-fill"></div></div><span class="dawn-end">06:00</span></div></div>` +
-      `<div class="night-label"></div>` +
-      `<div class="side-title cams-title"></div>` +
-      `<div class="cams">${this.rooms
-        .map((r, i) => `<button class="cam-btn" data-cam="${i}"><span class="cam-no"></span><span class="cam-name"></span></button>`)
-        .join('')}</div>` +
-      `<div class="cam-step"><button class="btn small ghost" data-step="-1"></button><button class="btn small ghost" data-step="1"></button></div>` +
-      `<button class="btn small archive-photo-btn" type="button"></button>` +
-      `<div class="side-title warn-title"></div><div class="warn-body"></div>` +
-      `<div class="reported"></div>` +
-      `<button class="btn small ghost pause-btn"></button>` +
-      `</aside>`;
+      sideHtml(this.rooms);
 
     const q = (s) => this.root.querySelector(s);
     this.feed = q('.feed');
@@ -526,6 +573,12 @@ export class Monitor {
     this.feed.classList.remove('locked', 'noise', 'nosignal', 'missing', 'dark', 'archive');
     this._hudCache = {};
     this.applyText();
+  }
+
+  // The layout changed (touch on / off): the feed is drawn again with the plaques of that layout
+  relayout() {
+    this.closePopup();
+    this.lastKey = '';
   }
 
   // "Missed: CAM n (kind)" in the warnings for ms (a plain anomaly faded unreported)
