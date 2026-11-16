@@ -12,9 +12,16 @@ Made for **GitHub Game Off 2026** (theme: **SHIFT**).
 
 ## How to play
 
-You are the night guard. Survive from 0:00 to 6:00 AM (2 minutes).
+You are the night guard. The in-game *How to play* is the museum's posted rules, nothing more:
 
-- While you are not looking at a camera, exhibits in that room change. Six kinds: **old shape** (an old-theory reconstruction), **one extra**, **missing**, **plaque changed**, **lights out**, **facing the wrong way**. Night 1 has the first three; the plaque comes on night 2, lights and facing on night 3. The night start screen and the side panel list tonight's kinds.
+> **Night Security: Rules**
+> 1. Watch every camera.
+> 2. If an exhibit is wrong, select it and report it.
+> 3. Do not leave your post before dawn.
+
+What "wrong" can mean is for you to find out (the security log of each night drops a hint or two).
+
+- A night is 0:00 to 6:00 AM in game time (2 minutes). The side panel counts down to dawn; the game clock is on the camera feed, next to REC.
 - Hold **Day record** (or Space) to see the room on screen as it should look and compare (not on CAM 6 / NO SIGNAL; the clock keeps running and you cannot report meanwhile).
 - Click (or tap) a changed exhibit and choose **Report** to set it right.
 - A wrong report locks the cameras for 5 seconds while the system verifies.

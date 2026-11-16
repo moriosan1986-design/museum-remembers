@@ -41,22 +41,18 @@ function soundRowHtml(on) {
   return `<div class="title-row"><span class="row-label">${esc(t('settings.sound'))}</span>${btns}</div>`;
 }
 
-// "Watch for tonight" / "Tonight's anomalies": the kinds of this night, NEW on the ones added tonight.
-// list: data/nights.js typesNotice(n). cls: extra class (where it is shown).
-export function noticeHtml(list, titleKey = 'intro.notice', cls = '') {
-  if (!list || !list.length) return '';
-  const items = list
-    .map((it) => `<li class="notice-item${it.isNew ? ' is-new' : ''}">${esc(t(`type.${it.type}`))}${it.isNew ? `<span class="new-mark">${esc(t('notice.new'))}</span>` : ''}</li>`)
-    .join('');
-  return `<div class="notice ${cls}"><div class="notice-title">${esc(t(titleKey))}</div><ul class="notice-list">${items}</ul></div>`;
-}
-
-// How to play: every kind of anomaly with one line each (not tied to a night)
-export function howtoTypesHtml(types) {
+// How to play: the museum's posted "Night Security: Rules" (three lines), then the controls, small.
+// What an anomaly is, or which kinds there are, is not told: finding that out is the game.
+// cls: extra class (where it is shown: title / pause).
+export const HOWTO_RULES = ['howto.rule.1', 'howto.rule.2', 'howto.rule.3'];
+export function howtoHtml(cls = '') {
   return (
-    `<div class="howto-types"><div class="notice-title">${esc(t('howto.types'))}</div><ul>` +
-    types.map((type) => `<li><span class="type-name">${esc(t(`type.${type}`))}</span>${esc(t(`howto.type.${type}`))}</li>`).join('') +
-    `</ul></div>`
+    `<div class="rules-board ${cls}">` +
+    `<div class="rules-title">${esc(t('howto.title'))}</div>` +
+    `<ol class="rules-list">${HOWTO_RULES.map((k) => `<li>${esc(t(k))}</li>`).join('')}</ol>` +
+    `<div class="rules-controls">${esc(t('howto.controls'))}</div>` +
+    `<div class="rules-note">${esc(t('howto.sticky'))}</div>` +
+    `</div>`
   );
 }
 
@@ -114,8 +110,7 @@ function cardPager(el, list) {
 }
 
 // opts: { lang, sound, volume, reduceScare, clearedNight, startNight, nights, onPickNight, cards, cardTotal,
-//         endings, types, onArchive, onStart, onLang, onSound, onVolume, onReduceScare }
-//   types: every kind of anomaly (data/nights.js ANOMALY_TYPES), listed in How to play
+//         endings, onArchive, onStart, onLang, onSound, onVolume, onReduceScare }
 export function renderTitle(el, opts) {
   const soundBtns = ['on', 'off']
     .map((s) => `<button class="btn ${opts.sound === s ? 'selected' : 'ghost'}" data-sound="${s}">${esc(t(`sound.${s}`))}</button>`)
@@ -160,7 +155,7 @@ export function renderTitle(el, opts) {
     marks +
     `</div>` +
     `<p class="title-notice">${esc(t('title.scareNotice'))}</p>` +
-    `<div class="howto hidden"><div class="howto-body">${esc(t('howto.body'))}</div>${howtoTypesHtml(opts.types || [])}<button class="btn small howto-close">${esc(t('title.close'))}</button></div>` +
+    `<div class="howto hidden">${howtoHtml()}<button class="btn small howto-close">${esc(t('title.close'))}</button></div>` +
     `<div class="title-foot">GitHub Game Off 2026</div>` +
     `</div>`;
 
@@ -177,20 +172,19 @@ export function renderTitle(el, opts) {
   el.querySelector('.howto-close').addEventListener('click', () => howto.classList.add('hidden'));
 }
 
-// Night start: NIGHT n, the night's page of the security log (log: data/logs.js entry or null) and,
-// under it, "Watch for tonight" (notice: typesNotice(n), also on the blank page of night 5).
+// Night start: NIGHT n and the night's page of the security log (log: data/logs.js entry or null).
+// No list of what to look for: the log's own words hint at it.
 // The page can be skipped: the button, a click outside the page, Enter or Space start the night.
 // Without a log the screen goes on by itself after a moment.
-export function renderIntro(el, n, onDone, log = null, notice = []) {
+export function renderIntro(el, n, onDone, log = null) {
   const text = log && !log.blank ? log[getLang()] || log.en : '';
   const page = log
     ? `<div class="log-page${log.blank ? ' blank' : ''}">` +
       `<div class="log-head">${esc(t('intro.log', { n }))}</div>` +
       `<div class="log-text">${esc(text)}</div>` +
       `</div>` +
-      noticeHtml(notice, 'intro.notice', 'intro-notice') +
       `<button class="btn begin-btn">${esc(t('intro.begin'))}</button>`
-    : `<div class="intro-time">00:00</div>` + noticeHtml(notice, 'intro.notice', 'intro-notice');
+    : `<div class="intro-time">00:00</div>`;
   el.innerHTML = `<div class="intro-wrap${log ? ' with-log' : ''}"><div class="intro-night">${esc(t('intro.night', { n }))}</div>${page}</div>`;
   let done = false;
   const finish = () => {
@@ -201,7 +195,7 @@ export function renderIntro(el, n, onDone, log = null, notice = []) {
     onDone();
   };
   const onClick = (e) => {
-    if (e.target.closest('.log-page') || e.target.closest('.notice')) return; // reading, not skipping
+    if (e.target.closest('.log-page')) return; // reading, not skipping
     finish();
   };
   const timer = log ? 0 : setTimeout(finish, 2500);
@@ -339,8 +333,8 @@ export function renderEnding(el, choice, onDone) {
 }
 
 // handlers: { onResume, onQuit, onReduceScare, onSound, onVolume }, reduceScare: current setting,
-// sound: { on, volume } current sound settings, notice: typesNotice(n) of the night being played
-export function renderPause(el, seed, handlers, reduceScare = false, sound = { on: false, volume: 1 }, notice = []) {
+// sound: { on, volume } current sound settings
+export function renderPause(el, seed, handlers, reduceScare = false, sound = { on: false, volume: 1 }) {
   el.innerHTML =
     `<div class="pause-wrap">` +
     `<h2>${esc(t('pause.title'))}</h2>` +
@@ -350,8 +344,7 @@ export function renderPause(el, seed, handlers, reduceScare = false, sound = { o
     soundRowHtml(!!sound.on) +
     volumeRowHtml(sound.volume) +
     scareRowHtml(reduceScare) +
-    noticeHtml(notice, 'hud.tonight', 'pause-notice') +
-    `<div class="howto-body small">${esc(t('howto.body'))}</div>` +
+    howtoHtml('small') +
     `<div class="seed">${esc(t('pause.seed', { seed }))}</div>` +
     `</div>`;
   el.querySelector('.resume-btn').addEventListener('click', handlers.onResume);

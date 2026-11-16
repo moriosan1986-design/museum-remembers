@@ -5,13 +5,19 @@ import { silhouetteSvg, VIEW_W, VIEW_H } from './silhouettes.js';
 import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc } from '../data/art-manifest.js';
 import { SHADOW } from './anomaly-engine.js';
 import { shadowArtHtml } from './threat-art.js';
-import { noticeHtml } from './screens.js';
 
 const esc = (s) =>
   String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const pad = (n) => String(n).padStart(2, '0');
 export const formatClock = ({ h, m }) => `${pad(h)}:${pad(m)}`;
+// Time left until dawn as m:ss (rounded up, so the night starts at 2:00 and dawn is 0:00)
+export const formatCountdown = (sec) => {
+  const s = Math.max(0, Math.ceil(sec - 1e-6));
+  return `${Math.floor(s / 60)}:${pad(s % 60)}`;
+};
+// Under this many seconds left, the countdown is drawn a little brighter (no blinking)
+export const DAWN_SOON = 20;
 
 // How the room looks with these active anomalies -> per-exhibit view state
 // absentIds: exhibits that left their pedestal (pedestal and plaque stay, figure gone)
@@ -238,7 +244,6 @@ export class Monitor {
     this.holdUntil = 0;
     this.popupFor = null;
     this.unknownHere = null; // exhibit id of the finale shape on the camera now, or null
-    this.notice = []; // kinds of anomaly of this night (typesNotice)
     this.lines = []; // lines waiting to be shown at the bottom of the feed: [{ text, ms }]
     this.lineBusy = false;
     this.missedNote = null; // { text, until } "Missed: CAM n (kind)" in the warnings for a moment
@@ -271,7 +276,9 @@ export class Monitor {
       `<div class="cue"><svg viewBox="0 0 40 14" aria-hidden="true"><polyline points="0,7 6,7 9,3 12,11 15,1 18,13 21,4 24,10 27,6 30,7 40,7" fill="none" stroke="currentColor" stroke-width="1.4"/></svg></div>` +
       `</div>` +
       `<aside class="side">` +
-      `<div class="clock"></div><div class="night-label"></div>` +
+      `<div class="dawn"><div class="dawn-label"></div><div class="clock"></div>` +
+      `<div class="dawn-bar"><div class="dawn-track"><div class="dawn-fill"></div></div><span class="dawn-end">06:00</span></div></div>` +
+      `<div class="night-label"></div>` +
       `<div class="side-title cams-title"></div>` +
       `<div class="cams">${this.rooms
         .map((r, i) => `<button class="cam-btn" data-cam="${i}"><span class="cam-no"></span><span class="cam-name"></span></button>`)
@@ -280,7 +287,6 @@ export class Monitor {
       `<button class="btn small archive-photo-btn" type="button"></button>` +
       `<div class="side-title warn-title"></div><div class="warn-body"></div>` +
       `<div class="reported"></div>` +
-      `<div class="tonight"></div>` +
       `<button class="btn small ghost pause-btn"></button>` +
       `</aside>`;
 
@@ -296,7 +302,7 @@ export class Monitor {
     this.missingEl = q('.osd-missing');
     this.archiveEl = q('.osd-archive');
     this.archiveBtn = q('.archive-photo-btn');
-    this.tonightEl = q('.tonight');
+    this.dawnFill = q('.dawn-fill');
     this.hud = {
       cam: q('.osd-cam'),
       recTime: q('.rec-time'),
@@ -368,14 +374,8 @@ export class Monitor {
     this.missingEl.textContent = t('osd.missing');
     this.archiveEl.textContent = t('osd.archive');
     this.archiveBtn.textContent = t('hud.archive');
-    this.tonightEl.innerHTML = noticeHtml(this.notice, 'hud.tonight', 'side-notice');
+    this.root.querySelector('.dawn-label').textContent = t('hud.untilDawn');
     this.lastKey = '';
-  }
-
-  // The kinds of anomaly of this night (typesNotice), shown under "Reported"
-  setNotice(list) {
-    this.notice = list || [];
-    this.tonightEl.innerHTML = noticeHtml(this.notice, 'hud.tonight', 'side-notice');
   }
 
   reset() {
@@ -533,10 +533,21 @@ export class Monitor {
         this.hud[k].textContent = v;
       }
     };
-    const clock = formatClock(night.clock);
+    // the game clock (00:00 -> 06:00) only on the feed, by REC; the panel counts down to dawn
+    const left = night.remaining;
     set('cam', `${t('hud.cam', { n: camIndex + 1 })}  ${t(room.nameKey)}`);
-    set('recTime', clock);
-    set('clock', clock);
+    set('recTime', formatClock(night.clock));
+    set('clock', formatCountdown(left));
+    const soon = left < DAWN_SOON;
+    if (c.soon !== soon) {
+      c.soon = soon;
+      this.hud.clock.classList.toggle('soon', soon);
+    }
+    const fill = `${(Math.round(night.progress * 1000) / 10).toFixed(1)}%`;
+    if (c.fill !== fill) {
+      c.fill = fill;
+      this.dawnFill.style.width = fill;
+    }
     set('night', t('hud.night', { n: night.number }));
     set('reported', t('hud.reported', { n: night.found }));
 

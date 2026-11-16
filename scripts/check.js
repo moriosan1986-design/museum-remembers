@@ -6,7 +6,7 @@ import { spawnSync } from 'node:child_process';
 
 import { rooms } from '../data/rooms.js';
 import { anomalies } from '../data/anomalies.js';
-import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT, ANOMALY_TYPES, typesNotice } from '../data/nights.js';
+import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT, ANOMALY_TYPES } from '../data/nights.js';
 import { cards, cardText } from '../data/archive.js';
 import { logs, logFor } from '../data/logs.js';
 import { dict } from '../src/i18n.js';
@@ -15,9 +15,9 @@ import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique } from '../src/storage.js';
 import { parseParams } from '../src/params.js';
-import { viewState, formatClock, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey } from '../src/camera.js';
+import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey } from '../src/camera.js';
 import { art, manifestFiles, roomSrc } from '../data/art-manifest.js';
-import { cardArt, noticeHtml, howtoTypesHtml } from '../src/screens.js';
+import { cardArt, howtoHtml, HOWTO_RULES } from '../src/screens.js';
 import { setLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
@@ -1441,37 +1441,88 @@ section('pacing / clarity');
   }
 }
 {
-  // "Watch for tonight": the night's types, NEW only on the ones added that night
-  for (let no = 1; no <= LAST_NIGHT; no++) {
-    const list = typesNotice(no);
-    const types = nightConfig(no).types;
-    const prev = no > 1 ? nightConfig(no - 1).types : [];
-    check(`night ${no} notice = its types`, list.map((x) => x.type).join() === ANOMALY_TYPES.filter((x) => types.includes(x)).join());
-    check(`night ${no} notice: NEW only on new kinds`, list.every((x) => x.isNew === !prev.includes(x.type)));
-  }
-  check('NEW: night 1 all three, night 2 plaque, night 3 lights + facing, nights 4-5 none', [1, 2, 3, 4, 5].map((n) => typesNotice(n).filter((x) => x.isNew).map((x) => x.type).join('+')).join(' ') === 'old+duplicate+vanish label dark+flip  ');
+  // no list of the kinds anywhere: not on the night start, the side panel, the pause or How to play
+  // (the kinds per night stay, unannounced: see the tests above)
+  const gone = ['notice.new', 'intro.notice', 'hud.tonight', 'howto.types', 'howto.body', ...ANOMALY_TYPES.map((x) => `howto.type.${x}`)];
+  check('no text keys of the kinds lists left', gone.every((k) => !(k in dict.en) && !(k in dict.ja)), gone.filter((k) => k in dict.en || k in dict.ja).join(', '));
+  const src = ['src/screens.js', 'src/camera.js', 'src/main.js'].map((f) => readFileSync(join(ROOT, f), 'utf8')).join('\n');
+  check('no notice / kinds list rendered (screens, camera, main)', !/noticeHtml|howtoTypesHtml|typesNotice|setNotice|'hud\.tonight'|'intro\.notice'|howto\.type\./.test(src));
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  check('no styles of the kinds lists left', !/\.notice-item|\.new-mark|\.side-notice|\.intro-notice|\.pause-notice|\.howto-types/.test(css));
   for (const lang of ['en', 'ja']) {
     setLang(lang);
-    for (let no = 1; no <= LAST_NIGHT; no++) {
-      const html = noticeHtml(typesNotice(no));
-      const items = (html.match(/class="notice-item/g) || []).length;
-      const marks = (html.match(/class="new-mark"/g) || []).length;
-      const words = typesNotice(no).every((x) => html.includes(dict[lang][`type.${x.type}`]));
-      check(`notice html night ${no} (${lang})`, items === typesNotice(no).length && marks === typesNotice(no).filter((x) => x.isNew).length && words && html.includes(dict[lang]['intro.notice']));
-    }
-    const howto = howtoTypesHtml(ANOMALY_TYPES);
-    check(`how to play lists the six kinds (${lang})`, ANOMALY_TYPES.every((x) => howto.includes(dict[lang][`type.${x}`]) && howto.includes(dict[lang][`howto.type.${x}`])));
+    const how = howtoHtml();
+    const typeWords = ANOMALY_TYPES.map((x) => dict[lang][`type.${x}`]);
+    check(`How to play names no kind of anomaly (${lang})`, typeWords.every((w) => !how.includes(w)), typeWords.filter((w) => how.includes(w)).join(', '));
+    // the three rules, in order, and the controls with the Sticky Keys note
+    const rules = [...how.matchAll(/<li>([^<]*)<\/li>/g)].map((m) => m[1]);
+    check(`How to play: the three rules (${lang})`, rules.length === 3 && rules.join('|') === HOWTO_RULES.map((k) => dict[lang][k]).join('|'), rules.join(' | '));
+    check(`How to play: title of the board (${lang})`, how.includes(dict[lang]['howto.title']));
+    const controls = dict[lang]['howto.controls'].split('\n');
+    check(`How to play: four control lines (${lang})`, controls.length === 4 && how.includes('Shift') && how.includes('← →') && how.includes('Space') && how.includes('Esc'));
+    check(`How to play: Sticky Keys note (${lang})`, how.includes('Shift') && how.includes(dict[lang]['howto.sticky'].slice(0, 20)));
+    check(`pause shows the same board (${lang})`, /howtoHtml\('small'\)/.test(readFileSync(join(ROOT, 'src/screens.js'), 'utf8')));
   }
   setLang('en');
+  check('rules as in the memo (en)', ['Watch every camera.', 'If an exhibit is wrong, select it and report it.', 'Do not leave your post before dawn.'].join('|') === HOWTO_RULES.map((k) => dict.en[k]).join('|'));
+  check('rules as in the memo (ja)', ['すべてのカメラを見張ること。', '展示に異変を見つけたら、その展示を選んで報告すること。', '夜明けまで、持ち場を離れないこと。'].join('|') === HOWTO_RULES.map((k) => dict.ja[k]).join('|'));
+  // the kind words stay: they name what was missed ("Missed: CAM n (kind)")
   const words = { old: '姿が古くなる', duplicate: '1体増える', vanish: 'いなくなる', label: '札が書き換わる', dark: '照明が落ちる', flip: '向きが逆になる' };
   const wordsEn = { old: 'Old shape', duplicate: 'One extra', vanish: 'Missing', label: 'Plaque changed', dark: 'Lights out', flip: 'Facing the wrong way' };
-  check('kind words as in the memo', ANOMALY_TYPES.every((x) => dict.ja[`type.${x}`] === words[x] && dict.en[`type.${x}`] === wordsEn[x]));
-  const blank = typesNotice(5);
-  check('night 5 (blank log) still has the notice', blank.length === 6);
-  const screens = readFileSync(join(ROOT, 'src/screens.js'), 'utf8');
-  check('intro renders the notice also for the blank page', /noticeHtml\(notice, 'intro\.notice'/.test(screens));
+  check('kind words kept for the missed note', ANOMALY_TYPES.every((x) => dict.ja[`type.${x}`] === words[x] && dict.en[`type.${x}`] === wordsEn[x]));
+  // the night 1 hint stays, only on night 1
+  check('hint "Check CAM n" only on night 1', nights.filter((n) => (n.scripted || []).some((s) => s.hintAfter != null)).map((n) => n.night).join() === '1');
+}
+{
+  // the security log hints at what is new, in the guard's words
+  const has = (n, en, ja) => logFor(n).en.includes(en) && logFor(n).ja.includes(ja);
+  check('log 2: the plaques line', has(2, "Don't trust the plaques either. Even the names go old.", '札も信用するな。あれは名前まで古くなる。'));
+  check(
+    'log 3: the lights / facing line',
+    has(3, "A hall that goes dark is doing something it doesn't want seen. And remember which way they were facing.", '明かりが落ちた部屋は、見られたくないことをしている。それと、どっちを向いていたか、覚えておけ。'),
+  );
+  check('log 1 unchanged on what gets old', logFor(1).en.includes('the exhibits get old') && logFor(1).ja.includes('展示は"古く"なる'));
+}
+{
+  // countdown to dawn on the side panel (m:ss of real seconds left), the game clock only on the feed
+  check('countdown format', ['2:00', '1:47', '1:00', '0:19', '0:00'].join() === [120, 107, 60, 19, 0].map(formatCountdown).join());
+  const quietDawn = { ...n1, scripted: [], spawnMin: 1e6, spawnMax: 1e6 };
+  const frames = (night, realSeconds, fast) => {
+    for (let i = 0; i < Math.round(realSeconds * 60) && night.state === 'playing'; i++) night.update((1 / 60) * fast, 'triassic');
+  };
+  const a = makeNight(5, quietDawn);
+  check('countdown starts at 2:00', formatCountdown(a.remaining) === '2:00' && formatClock(a.clock) === '00:00');
+  frames(a, 60, 1);
+  check('countdown 1:00 after 60 s (frames)', formatCountdown(a.remaining) === '1:00', formatCountdown(a.remaining));
+  const a2 = makeNight(5, quietDawn);
+  a2.update(60, 'triassic');
+  check('after 60 s: 1:00 left, game clock 03:00 on the feed', formatCountdown(a2.remaining) === '1:00' && formatClock(a2.clock) === '03:00', `${formatCountdown(a2.remaining)} ${formatClock(a2.clock)}`);
+  frames(a, 61, 1);
+  check('countdown 0:00 at dawn, game clock 06:00', a.state === 'cleared' && formatCountdown(a.remaining) === '0:00' && formatClock(a.clock) === '06:00' && a.progress === 1);
+  const b = makeNight(5, quietDawn);
+  frames(b, 15, 4);
+  check('?fast=4: 15 real seconds -> 1:00 left', formatCountdown(b.remaining) === '1:00', formatCountdown(b.remaining));
+  check(`under ${DAWN_SOON} s the countdown is brighter`, DAWN_SOON === 20);
   const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
-  check('main.js passes the notice to the intro, the panel and the pause', /logFor\(n\),\s*typesNotice\(n\)/.test(main) && /monitor\.setNotice\(typesNotice\(n\)\)/.test(main) && /typesNotice\(game\.night\.number\)/.test(main));
+  check('paused: the night (and the countdown) does not run', /if \(!game\.paused\) \{[\s\S]{0,120}night\.update\(dt \* params\.fast/.test(main));
+  const cam = readFileSync(join(ROOT, 'src/camera.js'), 'utf8');
+  check('panel shows the countdown, the feed by REC the game clock', /set\('clock', formatCountdown\(left\)\)/.test(cam) && /set\('recTime', formatClock\(night\.clock\)\)/.test(cam) && /const left = night\.remaining/.test(cam));
+  check('panel: "until dawn" label and the bar ending at 06:00', /dawn-label/.test(cam) && /dawn-fill/.test(cam) && /<span class="dawn-end">06:00<\/span>/.test(cam) && dict.en['hud.untilDawn'] === 'UNTIL DAWN' && dict.ja['hud.untilDawn'] === '夜明けまで');
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  check('countdown: brighter near dawn, no blinking', /\.clock\.soon \{[^}]*color/.test(css) && !/\.clock\.soon \{[^}]*animation/.test(css));
+  // night 5: the countdown goes on while the unknown shape is there; no choice by dawn = left as it is
+  const c = makeNight(5, nightConfig(5));
+  const guard = (night, until) => {
+    while (night.state === 'playing' && night.t < until - 1e-9) {
+      night.update(1 / 60, 'corridor');
+      if (!night.unknown) fixAll(night);
+      if (night.threat) night.report('corridor', SHADOW);
+    }
+  };
+  guard(c, 111);
+  const during = c.remaining;
+  guard(c, 200);
+  check('night 5: countdown runs during the unknown shape, dawn = keep', !!c.unknown && during > 0 && during < 10 && c.state === 'cleared' && c.choice === 'keep' && formatCountdown(c.remaining) === '0:00');
 }
 {
   // the daytime record photo: the room as it should be, only while held
