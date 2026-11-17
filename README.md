@@ -104,3 +104,10 @@ Art: put the file in `assets/` and add its name to `data/art-manifest.js` (`now`
 - Sound: synthesized at run time with the Web Audio API; no recorded samples
 - Text (English and Japanese): written with Claude and edited by the author; the theory cards were checked against published sources
 - No third-party libraries or assets
+
+## License
+
+- Code: MIT License (see `LICENSE`)
+- Artwork (`assets/`, `icon.svg`) and the game's written text (security log, archive cards, endings and other in-game text in `src/i18n.js` and `data/`): © 2026 Rakko & Manabu. All rights reserved. They are in this repository so the game can be built and studied; please do not reuse or redistribute them.
+
+You are welcome to read the code, learn from it and reuse it under the MIT terms.

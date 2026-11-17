@@ -2733,5 +2733,49 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
   check('touch off again: PC title and pause markup as before', fingerprint(pcScreensText()) === PC_SCREENS_PRINT);
 }
 
+// ---------- license ----------
+section('license');
+{
+  const licPath = join(ROOT, 'LICENSE');
+  const lic = files.includes(licPath) ? readFileSync(licPath, 'utf8').replace(/\r\n/g, '\n') : '';
+  check('LICENSE exists', lic.length > 0);
+  check('LICENSE: MIT License / Copyright (c) 2026 Rakko & Manabu', lic.includes('MIT License') && lic.includes('Copyright (c) 2026 Rakko & Manabu'));
+  const MIT_BODY = [
+    'Permission is hereby granted, free of charge, to any person obtaining a copy',
+    'of this software and associated documentation files (the "Software"), to deal',
+    'in the Software without restriction, including without limitation the rights',
+    'to use, copy, modify, merge, publish, distribute, sublicense, and/or sell',
+    'copies of the Software, and to permit persons to whom the Software is',
+    'furnished to do so, subject to the following conditions:',
+    '',
+    'The above copyright notice and this permission notice shall be included in all',
+    'copies or substantial portions of the Software.',
+    '',
+    'THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR',
+    'IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,',
+    'FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE',
+    'AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER',
+    'LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,',
+    'OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE',
+    'SOFTWARE.',
+  ].join('\n');
+  const PREFACE =
+    'This license applies to the source code of The Museum Remembers. It does not apply to the artwork or to the game\'s written text; see the "License" section of README.md.';
+  check(
+    'LICENSE: preface, then the standard MIT text',
+    lic === `${PREFACE}\n\nMIT License\n\nCopyright (c) 2026 Rakko & Manabu\n\n${MIT_BODY}\n`,
+  );
+  const readme = readFileSync(join(ROOT, 'README.md'), 'utf8').replace(/\r\n/g, '\n');
+  const m = readme.match(/^## License\n([\s\S]*?)(?=^## |(?![\s\S]))/m);
+  check('README: ## License section with MIT and All rights reserved', !!m && m[1].includes('MIT') && m[1].includes('All rights reserved'));
+  check('README: License comes after Credits and AI use', readme.indexOf('## Credits and AI use') >= 0 && readme.indexOf('## License') > readme.indexOf('## Credits and AI use'));
+  const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8'));
+  check('package.json: license MIT, still private', pkg.license === 'MIT' && pkg.private === true);
+  const oldNames = new RegExp(['Rakko' + ' Games', 'ラッコ' + 'ゲームス'].join('|'));
+  const textFiles = files.filter((f) => /\.(js|json|md|html|css|svg|txt)$/.test(f) || f === licPath);
+  const stale = textFiles.filter((f) => oldNames.test(readFileSync(f, 'utf8'))).map((f) => relative(ROOT, f));
+  check('no old studio name anywhere', stale.length === 0, stale.join(', '));
+}
+
 console.log(`\n${passes} passed, ${failures} failed`);
 process.exit(failures ? 1 : 0);
