@@ -1164,7 +1164,7 @@ section('finale');
   check('no choice by 6:00 -> left as it is', idle.state === 'cleared' && idle.choice === 'keep');
   for (const k of ['ending.common', 'credits.studio', 'credits.event', 'credits.ai']) check(`ending text ${k}`, k in dict.en && k in dict.ja);
   check('ending lines as in the memo (ja)', dict.ja['ending.restore'] === '展示は現在の学説のとおりです。——今のところは。' && dict.ja['ending.keep'] === '翌朝、だれも気づかなかった。10年後、論文が出た。' && dict.ja['ending.common'] === '正しい姿は、いつも"今のところ"だ。');
-  check('credits: Rakko Games / GitHub Game Off 2026', dict.en['credits.studio'] === 'Rakko Games' && /GitHub Game Off 2026/.test(dict.en['credits.event']) && /GitHub Game Off 2026/.test(dict.ja['credits.event']));
+  check('credits: Rakko & Manabu / ラッコとまなぶ / GitHub Game Off 2026', dict.en['credits.studio'] === 'Rakko & Manabu' && dict.ja['credits.studio'] === 'ラッコとまなぶ' &&/GitHub Game Off 2026/.test(dict.en['credits.event']) && /GitHub Game Off 2026/.test(dict.ja['credits.event']));
   // the guard plaque: a fixed thing, not an anomaly
   const g = makeNight(2, { ...n5, spawnMin: 1e6, spawnMax: 1e6 });
   g.update(1, 'triassic');
