@@ -98,7 +98,7 @@ Art: put the file in `assets/` and add its name to `data/art-manifest.js` (`now`
 
 ## Credits and AI use
 
-- Design and direction: manabu (Rakko Games)
+- Design and direction: Rakko & Manabu (ラッコとまなぶ)
 - Code: written with Claude (Anthropic) from the author's design notes; reviewed and play-tested by the author
 - Art: exhibit models and room backgrounds generated with Google Gemini, then cut out, flipped and converted by hand-written scripts
 - Sound: synthesized at run time with the Web Audio API; no recorded samples
