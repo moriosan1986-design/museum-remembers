@@ -4,8 +4,6 @@ A night-shift horror game: watch the security cameras of a dinosaur museum and r
 
 Made for **GitHub Game Off 2026** (theme: **SHIFT**).
 
-> Work in progress — 13 exhibits have their restoration-model art; the rest are still placeholder silhouettes.
-
 - Five nights, each harder than the one before, with a page of the security log at the start of each night.
 - 15 old-theory anomalies: exhibits go back to how they were once reconstructed (the Iguanodon has two: the nose horn, and the kangaroo stance).
 - Theory archive: fixing an old-theory exhibit opens its card (what was believed, when, and why it changed). Opening all 15 leads to the true ending.
@@ -98,8 +96,11 @@ Runs `scripts/check.js` with plain Node (syntax, i18n keys, data integrity, a he
 
 Art: put the file in `assets/` and add its name to `data/art-manifest.js` (`now`: `assets/exhibits/<id>.webp`, `old`: `<id>_old.webp`, `old2`: `<id>_old2.webp` (second old look), `unknown`: `trex_unknown.webp`, `rooms`: `assets/rooms/room_<room>.webp`). Anything not listed falls back to the placeholder silhouette / colours. `npm test` fails if the list and the files do not match. Exhibit positions and sizes are in `data/rooms.js`; the camera colours of the art are CSS variables at the top of `.feed` in `style.css`.
 
-## Use of AI
+## Credits and AI use
 
-- Code: written with AI assistance.
-- Art: exhibit pictures (restoration models) generated with Gemini.
-- Sound: no audio files. Every sound (air conditioning, creaks, footsteps, clock, alarms) is synthesised in code with the Web Audio API (`src/audio.js`), written with AI assistance.
+- Design and direction: manabu (Rakko Games)
+- Code: written with Claude (Anthropic) from the author's design notes; reviewed and play-tested by the author
+- Art: exhibit models and room backgrounds generated with Google Gemini, then cut out, flipped and converted by hand-written scripts
+- Sound: synthesized at run time with the Web Audio API; no recorded samples
+- Text (English and Japanese): written with Claude and edited by the author; the theory cards were checked against published sources
+- No third-party libraries or assets

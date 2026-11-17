@@ -8,8 +8,8 @@
 //     when : when and who
 //     why  : why it changed (2-3 sentences)
 //
-// Years and names follow the design memos (20261116-museum-3-story, and 20261116-museum-13-more-theory for
-// the last five cards). Do not change them here.
+// Years and names follow the design memos (20261116-museum-3-story, 20261116-museum-13-more-theory for
+// the last five cards, and 20261117-museum-16-card-wording-readme for the Oviraptor "why"). Do not change them here.
 // The wording stays careful: "was thought", "is now thought"; open debates are said to be open.
 
 export const cards = [
@@ -145,12 +145,12 @@ export const cards = [
     en: {
       old: 'Its plaque read “Egg Thief.”',
       when: 'Named by Osborn in 1924. It was found on top of a nest of eggs, so it was thought to have been stealing another dinosaur’s eggs.',
-      why: 'In the 1990s, the bones of a baby of the same kind were found inside one of those eggs. It had been sitting on its own nest.',
+      why: 'In 1994, an egg of the same type was reported with the bones of a baby oviraptorid inside. The eggs were its own kind’s. More adults were then found sitting on nests like a brooding bird.',
     },
     ja: {
       old: '展示札には「卵どろぼう」と書かれていた。',
       when: '1924年にオズボーンが命名。卵の巣の上で見つかったため、ほかの恐竜の卵を盗んでいたと考えられた。',
-      why: '1990年代に、同じ種類の卵の中から赤ちゃんの骨が見つかった。巣で自分の卵を抱いていたとわかった。',
+      why: '1994年、同じ種類の卵の中から、オヴィラプトルのなかまの赤ちゃんの骨が報告された。卵は自分たちのものだった。その後、鳥のように巣の上で卵を抱いた姿の化石も見つかった。',
     },
   },
   {

@@ -1051,7 +1051,7 @@ section('archive');
     'brachio-swamp': [1951],
     'stego-flat': [1877],
     'spino-upright': [1915, 1944, 2014, 2020],
-    'ovi-label': [1924],
+    'ovi-label': [1924, 1994], // 1994: 20261117-museum-16-card-wording-readme
     // 20261116-museum-13-more-theory
     'iguanodon-kangaroo': [1878, 1882, 1883, 1980],
     'apato-skull': [1883, 1915, 1979],
@@ -1075,6 +1075,7 @@ section('archive');
       check(`card ${c.id} ${lang}: years ${wantY.join(', ')}`, wantY.every((y) => years.includes(y)) && years.every((y) => wantY.includes(y)), years.join(', '));
     }
   }
+  check('ovi-label: whose baby is said (oviraptorid / オヴィラプトルのなかま)', /oviraptorid/.test(cardText(cardById('ovi-label'), 'en').why) && /オヴィラプトルのなかま/.test(cardText(cardById('ovi-label'), 'ja').why));
   const debate = (id) => cards.find((c) => c.id === id);
   for (const id of ['spino-upright', 'bronto-label'])
     check(`card ${id}: says the debate goes on`, /debate/.test(debate(id).en.why) && /議論が続いている/.test(debate(id).ja.why));
