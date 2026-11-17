@@ -125,6 +125,22 @@ export const TOUCH = {
   wall: { font: 14, minH: 56 },
   side: { h: 720, pad: 10, gap: 6, dawn: 76, night: 18, camH: 84, camGap: 6, camCols: 2, archiveH: 84, warnH: 74, reported: 24, pauseH: 84 },
   minPress: 84, // buttons pressed with a finger: at least this tall in stage pixels (44 CSS px at a scale of about 0.53)
+  // Full screens in 720 px with no scrolling: the height of each part, top to bottom (style.css html.touch ..., the
+  // tests add them up). pad: top / bottom padding, gap: between the parts.
+  //   title: REC, the name (64 px text on a 72 px line), the tagline, Start (96 px, the nights beside it) or the
+  //          "choose your sound" line, then three lines of 84 px buttons: sound + volume / language + scares /
+  //          how to play + archive; the endings seen, the notice and "GitHub Game Off 2026". pairGap: between the
+  //          two settings of one line.
+  //   pause: two columns. Left: "Paused" (44 px text, 52 px line), resume + quit, sound, volume, scares, the seed.
+  //          Right (rulesW wide): the rules board; wrap: lines a rule or a control line may take at most.
+  //   intro: NIGHT n, the security log page (pageY / pageX: padding + border), the head, the text, Begin.
+  //   lastLog: R's last entry in the ending, wider than elsewhere so it fits.
+  title: { pad: 16, gap: 12, name: 64, nameLine: 72, tag: 28, prompt: 28, start: 96, row: 84, marks: 28, notice: 24, foot: 20, pairGap: 40 },
+  pause: { pad: 24, gap: 12, colGap: 48, h2: 52, row: 84, seed: 20, rulesW: 640, wrap: 2,
+    board: { padY: 12, padX: 22, border: 1, title: 30, titleBelow: 16, ruleFont: 22, rule: 32, indent: 1.6, listBelow: 8, controlsAbove: 7, controlFont: 18, control: 26 } },
+  intro: { pad: 24, gap: 18, night: 52, pageW: 920, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 34, begin: 84 },
+  lastLog: { w: 1100, padY: 36, padX: 80, head: 34, font: 22, line: 30 },
+  screenH: 720,
 };
 let touchLayout = false;
 export function setTouchLayout(on) {

@@ -718,12 +718,20 @@ html.touch .title-wrap, html.touch .result-wrap, html.touch .pause-wrap, html.to
 }
 html.touch .howto, html.touch .archive-list, html.touch .archive-detail, html.touch .ending-wrap { overflow-y: auto; touch-action: pan-y; }
 
-/* title, how to play */
-html.touch .title-wrap { gap: 12px; }
-html.touch .title-name { font-size: 54px; }
+/* title (TOUCH.title): everything in 720 px, no scrolling. Two settings per line (.title-pair), the nights beside
+   Start. Each part has a fixed line height, so the tests can add them up. */
+html.touch .title-wrap { gap: 12px; padding: 16px 0; }
+html.touch .title-name { font-size: 64px; line-height: 72px; }
 html.touch .title-tag, html.touch .title-prompt, html.touch .row-label, html.touch .progress { font-size: 22px; }
-html.touch .title-notice { font-size: 18px; }
-html.touch .title-foot { position: static; margin-top: 6px; font-size: 16px; }
+html.touch .title-tag { margin: 0; line-height: 28px; }
+html.touch .title-prompt { line-height: 28px; }
+html.touch .title-pair { display: flex; gap: 40px; align-items: center; justify-content: center; height: 84px; }
+html.touch .title-pair.title-start { height: 96px; }
+html.touch .title-wrap .title-row { height: 84px; }
+html.touch .title-wrap .endings-row { height: 28px; line-height: 28px; }
+html.touch .title-wrap .btn, html.touch .pause-wrap .btn { white-space: nowrap; }
+html.touch .title-notice { margin: 0; font-size: 18px; line-height: 24px; }
+html.touch .title-foot { position: static; margin-top: 0; font-size: 16px; line-height: 20px; }
 html.touch .howto { position: fixed; inset: 16px 60px; padding: 20px 32px; justify-content: flex-start; justify-content: safe center; } /* fixed: over the stage, not scrolled with the title */
 html.touch .rules-title { font-size: 26px; }
 html.touch .rules-list { font-size: 24px; }
@@ -733,17 +741,29 @@ html.touch .rules-board.small .rules-list { font-size: 22px; }
 html.touch .rules-board.small .rules-controls { font-size: 18px; }
 
 /* intro (security log), result, archive cards, pause */
+/* the security log (TOUCH.intro): NIGHT n, the page and Begin in 720 px */
+html.touch .intro-wrap.with-log .intro-night { line-height: 52px; }
 html.touch .log-page { width: 920px; }
-html.touch .log-head { font-size: 16px; }
-html.touch .log-text { font-size: 22px; }
+html.touch .log-head { font-size: 16px; line-height: 20px; }
+html.touch .log-text { font-size: 22px; line-height: 34px; }
 html.touch .result-wrap p, html.touch .stats { font-size: 24px; }
 html.touch .result-wrap.with-cards .stats { font-size: 22px; }
 html.touch .card-name { font-size: 26px; }
 html.touch .card-old { font-size: 22px; }
 html.touch .card-label { font-size: 15px; }
 html.touch .card-text { font-size: 22px; }
-html.touch .seed { font-size: 16px; }
-html.touch .pause-wrap { gap: 10px; }
+html.touch .seed { font-size: 16px; line-height: 20px; }
+/* pause (TOUCH.pause): two columns in 720 px, no scrolling. Left: buttons and settings, right: the rules */
+html.touch .pause-wrap { gap: 10px; padding: 24px 0; }
+html.touch .pause-wrap h2 { line-height: 52px; }
+html.touch .pause-cols { display: flex; gap: 48px; align-items: center; justify-content: center; }
+html.touch .pause-side { display: flex; flex-direction: column; align-items: center; gap: 12px; }
+html.touch .pause-side .title-row { height: 84px; }
+html.touch .pause-rules { width: 640px; flex: none; }
+html.touch .pause-rules .rules-board.small { padding: 12px 22px; border-width: 1px; }
+html.touch .pause-rules .rules-board.small .rules-title { line-height: 30px; padding-bottom: 6px; margin-bottom: 8px; border-bottom-width: 2px; }
+html.touch .pause-rules .rules-board.small .rules-list { line-height: 32px; margin-bottom: 8px; }
+html.touch .pause-rules .rules-board.small .rules-controls { line-height: 26px; padding-top: 6px; border-top-width: 1px; }
 
 /* archive screen: the list and the card each scroll */
 html.touch .archive-wrap { padding: 20px 40px; gap: 14px; }
@@ -759,6 +779,10 @@ html.touch .credit-small { font-size: 22px; }
 html.touch .duty-row { font-size: 24px; }
 html.touch .ending-part .duty-drawer { font-size: 22px; }
 html.touch .log-page.last-log .log-text { font-size: 22px; }
+/* R's last entry in the ending (TOUCH.lastLog): wider, so it fits in 720 px */
+html.touch .ending-part.end-log { max-width: 1160px; }
+html.touch .ending-part .log-page.last-log { width: 1100px; padding: 16px 40px 20px; }
+html.touch .ending-part .log-page.last-log .log-text { line-height: 30px; }
 
 /* camera feed: readable OSD, lines and the report popup with finger-sized buttons */
 html.touch .osd { font-size: 22px; }

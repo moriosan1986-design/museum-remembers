@@ -15,11 +15,11 @@ import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
 import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals } from '../src/storage.js';
 import { parseParams, touchMode, portraitBlocked, pauseForPortrait, TOUCH_SHORT_SIDE } from '../src/params.js';
-import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight } from '../src/camera.js';
+import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight, textWidth } from '../src/camera.js';
 import { setTouchText, t } from '../src/i18n.js';
 import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
-import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding } from '../src/screens.js';
+import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
@@ -2440,6 +2440,296 @@ check('PC (no touch): plaque rail and wall plaque exactly as before', fingerprin
   const touchKeys = Object.keys(dict.en).filter((k) => k.endsWith('.touch'));
   check('touch texts in both languages, for keys that exist', touchKeys.length >= 2 && touchKeys.every((k) => k in dict.ja && k.slice(0, -6) in dict.en), touchKeys.join(', '));
   check('touch texts say tap, not click', touchKeys.every((k) => !/click|クリック/i.test(dict.en[k] + dict.ja[k])));
+}
+
+// ---------- touch: the title and the pause fit in 720 px (no scrolling) ----------
+// Screens rendered into a stand-in element (no DOM): only innerHTML is kept.
+const node = () => ({ addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} } });
+const stubEl = () => ({ innerHTML: '', querySelector: () => node(), querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} });
+const noop = () => {};
+const titleOpts = (o) => ({
+  lang: getLang(), sound: null, volume: 1, reduceScare: false, clearedNight: 0, startNight: 1, nights: [1], cards: [], cardTotal: 15, endings: [], trueEnding: false,
+  onPickNight: noop, onArchive: noop, onStart: noop, onLang: noop, onSound: noop, onVolume: noop, onReduceScare: noop, ...o,
+});
+// every title the game can show: before / after choosing the sound, first night / later nights, endings seen
+const TITLE_STATES = [
+  { name: 'no sound yet', o: {} },
+  { name: 'sound on', o: { sound: 'on' } },
+  { name: 'sound off', o: { sound: 'off' } },
+  { name: 'sound on, night 3 of 3 open, endings', o: { sound: 'on', volume: 2, reduceScare: true, clearedNight: 2, startNight: 3, nights: [1, 2, 3], cards: cards.slice(0, 7), endings: ['restore'] } },
+  { name: 'sound on, all 5 nights, both endings + true', o: { sound: 'on', clearedNight: 5, startNight: 5, nights: [1, 2, 3, 4, 5], cards: cards.slice(), endings: ['restore', 'keep'], trueEnding: true } },
+  { name: 'no sound yet, night 2 open', o: { clearedNight: 1, startNight: 2, nights: [1, 2] } },
+];
+const titleHtml = (o) => {
+  const el = stubEl();
+  renderTitle(el, titleOpts({ lang: getLang(), ...o }));
+  return el.innerHTML;
+};
+const pauseHtml = (reduce, sound) => {
+  const el = stubEl();
+  renderPause(el, 12345, { onResume: noop, onQuit: noop, onReduceScare: noop, onSound: noop, onVolume: noop }, reduce, sound);
+  return el.innerHTML;
+};
+const PAUSE_STATES = [
+  [false, { on: true, volume: 1 }],
+  [true, { on: false, volume: 0 }],
+  [false, { on: true, volume: 2 }],
+];
+const pcScreensText = () => {
+  const langWas = getLang();
+  let s = '';
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const st of TITLE_STATES) s += titleHtml(st.o);
+    for (const [r, so] of PAUSE_STATES) s += pauseHtml(r, so);
+  }
+  setLang(langWas);
+  return s;
+};
+const PC_SCREENS_PRINT = '40c15cdf'; // taken before the touch title / pause were laid out in rows of two
+{
+  setTouchText(false);
+  setTouchLayout(false);
+  check('PC (no touch): title and pause markup exactly as before', fingerprint(pcScreensText()) === PC_SCREENS_PRINT, fingerprint(pcScreensText()));
+}
+// A tiny tree of the markup: { tag, cls, kids, text }
+const parseHtml = (html) => {
+  const root = { tag: 'root', cls: '', kids: [], text: '' };
+  const stack = [root];
+  const ent = (s) => s.replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  for (const m of html.matchAll(/<(\/?)([a-z0-9]+)([^>]*)>|([^<]+)/g)) {
+    const top = stack[stack.length - 1];
+    if (m[4] !== undefined) {
+      top.kids.push({ tag: '#text', cls: '', kids: [], text: ent(m[4]) });
+    } else if (m[1]) stack.pop();
+    else {
+      const n = { tag: m[2], cls: ((m[3].match(/class="([^"]*)"/) || [])[1] || '').trim(), attrs: m[3], kids: [], text: '' };
+      top.kids.push(n);
+      if (!/^(img|br|input)$/.test(m[2])) stack.push(n);
+    }
+  }
+  return root;
+};
+const textOf = (n) => (n.tag === '#text' ? n.text : n.kids.map(textOf).join(''));
+const elems = (n) => n.kids.filter((k) => k.tag !== '#text');
+const has = (n, c) => n.cls.split(/\s+/).includes(c);
+const findAll = (n, pred, out = []) => {
+  for (const k of elems(n)) {
+    if (pred(k)) out.push(k);
+    findAll(k, pred, out);
+  }
+  return out;
+};
+const css15 = readFileSync(join(ROOT, 'style.css'), 'utf8');
+const rule15 = (sel) => ((css15.match(new RegExp(`(^|\\n)${sel.replace(/[.()*>]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+const num15 = (sel, prop) => Number(((rule15(sel).match(new RegExp(`(^|[;\\s])${prop}:\\s*(-?[\\d.]+)`)) || [])[2]));
+// Widths, estimated (textWidth, +10 %): buttons of the touch layout (style.css html.touch .btn / .small / .big)
+const BTN = { btn: { font: 22, pad: 26 }, small: { font: 22, pad: 22 }, big: { font: 32, pad: 48 } };
+const est = (s, size) => textWidth(s, size) * 1.1;
+const btnW = (n) => {
+  const b = has(n, 'big') ? BTN.big : has(n, 'small') ? BTN.small : BTN.btn;
+  return est(textOf(n), b.font) + b.pad * 2 + 2;
+};
+// width of a line: buttons, labels (row-label: at least 90 px, .wide: no minimum) and text, with the gaps between
+const lineW = (n, gap = 12) => {
+  if (has(n, 'btn')) return btnW(n);
+  if (has(n, 'row-label')) return Math.max(has(n, 'wide') ? 0 : 90, est(textOf(n), 22));
+  if (has(n, 'title-pair')) return elems(n).reduce((a, k) => a + lineW(k), 0) + TOUCH.title.pairGap * (elems(n).length - 1);
+  if (has(n, 'title-row') || has(n, 'endings')) {
+    const ks = elems(n);
+    return ks.reduce((a, k) => a + lineW(k) + (has(k, 'progress') && !has(k, 'endings') ? 12 : 0), 0) + gap * (ks.length - 1);
+  }
+  if (has(n, 'mark')) return est(textOf(n), 22);
+  return est(textOf(n), 22);
+};
+// lines a text takes in a box this wide (each \n line at least one)
+const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(est(l, size) / w)), 0);
+{
+  section('touch title / pause fit');
+  const T = TOUCH.title;
+  const P = TOUCH.pause;
+  const B = P.board;
+  const H = TOUCH.screenH;
+  const langWas = getLang();
+  setTouchText(true);
+  setTouchLayout(true);
+  // the parts of the title, top to bottom, and their heights (absolute REC and the How to play panel take none)
+  const titleH = {
+    'title-name': T.nameLine, 'title-tag': T.tag, 'title-prompt': T.prompt, 'title-pair title-start': T.start, 'title-pair': T.row,
+    'title-row': T.row, 'title-row endings-row': T.marks, 'title-notice': T.notice, 'title-foot': T.foot,
+  };
+  const bad = { tall: [], wide: [], shape: [], unknown: [] };
+  let titles = 0;
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const st of TITLE_STATES) {
+      const tag = `${lang} ${st.name}`;
+      const wrap = elems(parseHtml(titleHtml(st.o)))[0];
+      const flow = elems(wrap).filter((k) => !has(k, 'title-rec') && !has(k, 'howto'));
+      const hs = flow.map((k) => titleH[k.cls]);
+      if (hs.some((h) => !(h > 0))) bad.unknown.push(`${tag}: ${flow.map((k) => k.cls).join(' / ')}`);
+      const total = T.pad * 2 + hs.reduce((a, b) => a + b, 0) + T.gap * (flow.length - 1);
+      titles++;
+      if (!(total <= H)) bad.tall.push(`${tag}: ${total}px`);
+      // the lines: Start (+ nights) or the prompt, sound (+ volume), language + scares, how to play + archive
+      const pairs = flow.filter((k) => k.cls === 'title-pair');
+      const p1 = pairs[0] ? findAll(pairs[0], () => true).map((k) => k.cls) : [];
+      const inPair = (i, attr) => pairs[i] && new RegExp(attr).test(JSON.stringify(pairs[i]));
+      const s1 = pairs.length === 2 && elems(pairs[0]).length === (st.o.sound === 'on' ? 2 : 1) && elems(pairs[1]).length === 2;
+      const html = titleHtml(st.o);
+      const okKinds =
+        s1 &&
+        /data-sound/.test(html.slice(html.indexOf('title-pair">'), html.indexOf('title-pair">', html.indexOf('title-pair">') + 1))) &&
+        (st.o.sound === 'on') === /data-volume/.test(html) &&
+        /data-lang[\s\S]*data-scare/.test(html.slice(html.lastIndexOf('title-pair">'))) &&
+        !inPair(1, 'data-sound') &&
+        p1.length > 0;
+      const start = flow.find((k) => k.cls === 'title-pair title-start');
+      const okHead = st.o.sound ? !!start && /start-btn/.test(JSON.stringify(start)) && (st.o.nights || [1]).length > 1 === /data-night/.test(JSON.stringify(start)) : flow.some((k) => k.cls === 'title-prompt') && !start;
+      const howRow = flow.find((k) => k.cls === 'title-row');
+      const okHow = !!howRow && /howto-btn/.test(JSON.stringify(howRow)) && /archive-btn/.test(JSON.stringify(howRow));
+      const order = flow.map((k) => k.cls);
+      const okOrder = order.indexOf('title-pair') > order.indexOf(st.o.sound ? 'title-pair title-start' : 'title-prompt') && order.indexOf('title-row') > order.lastIndexOf('title-pair') && order[order.length - 1] === 'title-foot' && order.includes('title-notice');
+      if (!(okKinds && okHead && okHow && okOrder)) bad.shape.push(`${tag}: ${order.join(' / ')}`);
+      for (const k of flow.filter((x) => /title-pair|title-row/.test(x.cls))) {
+        const w = k.cls === 'title-pair title-start' ? elems(k).reduce((a, x) => a + lineW(x), 0) + T.pairGap * (elems(k).length - 1) : lineW(k);
+        if (w > 1280 - 2 * 40) bad.wide.push(`${tag}: ${k.cls} ${Math.round(w)}px`);
+      }
+    }
+  }
+  check('touch title: every state laid out from known parts', titles === 12 && bad.unknown.length === 0, bad.unknown.slice(0, 3).join(' | '));
+  check(`touch title: fits in ${H} px, en + ja, before / after the sound, later nights (no scrolling)`, bad.tall.length === 0, bad.tall.join(' | '));
+  check('touch title: Start (nights beside it) over sound + volume / language + scares / how to play + archive', bad.shape.length === 0, bad.shape.slice(0, 3).join(' | '));
+  check('touch title: each line fits across the screen (estimated)', bad.wide.length === 0, bad.wide.slice(0, 4).join(' | '));
+  // the worst case, written out: 16 + 72 + 28 + 96 + 3 x 84 + 28 + 24 + 20 + 16, with 9 gaps of 12
+  const most = T.pad * 2 + T.nameLine + T.tag + T.start + 3 * T.row + T.marks + T.notice + T.foot + 8 * T.gap;
+  check('touch title: the fullest title adds up under 720 px', most <= H && H === 720 && T.name === 64, `${most}px`);
+  check('touch title: buttons stay finger-sized (84 px+), Start the biggest', T.row >= TOUCH.minPress && T.start > T.row && num15('html.touch .btn.big', 'min-height') === T.start && num15('html.touch .btn', 'min-height') === T.row && num15('html.touch .btn.small', 'min-height') === T.row);
+  check(
+    'touch CSS: title parts as laid out',
+    num15('html.touch .title-wrap', 'gap') === T.gap &&
+      /padding:\s*16px 0/.test(rule15('html.touch .title-wrap')) && T.pad === 16 &&
+      num15('html.touch .title-name', 'font-size') === T.name && num15('html.touch .title-name', 'line-height') === T.nameLine &&
+      num15('html.touch .title-tag', 'line-height') === T.tag && /margin:\s*0/.test(rule15('html.touch .title-tag')) &&
+      num15('html.touch .title-prompt', 'line-height') === T.prompt &&
+      num15('html.touch .title-pair', 'height') === T.row && num15('html.touch .title-pair', 'gap') === T.pairGap &&
+      num15('html.touch .title-pair.title-start', 'height') === T.start &&
+      num15('html.touch .title-wrap .title-row', 'height') === T.row &&
+      num15('html.touch .title-wrap .endings-row', 'height') === T.marks &&
+      num15('html.touch .title-notice', 'line-height') === T.notice && /margin:\s*0/.test(rule15('html.touch .title-notice')) &&
+      num15('html.touch .title-foot', 'line-height') === T.foot && /position:\s*static/.test(rule15('html.touch .title-foot')) && num15('html.touch .title-foot', 'margin-top') === 0,
+  );
+  check('touch CSS: title and pause buttons on one line each', /white-space:\s*nowrap/.test(rule15('html.touch .title-wrap .btn, html.touch .pause-wrap .btn')));
+
+  // pause: two columns
+  const ruleW = P.rulesW - 2 * (B.padX + B.border) - B.ruleFont * B.indent;
+  const ctrlW = P.rulesW - 2 * (B.padX + B.border);
+  const pbad = { tall: [], wide: [], shape: [], wrap: [] };
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const [r, so] of PAUSE_STATES) {
+      const tag = `${lang} ${so.on ? 'sound on' : 'sound off'}`;
+      const wrap = elems(parseHtml(pauseHtml(r, so)))[0];
+      const cols = elems(wrap);
+      const side = cols[0] && elems(cols[0]).find((k) => k.cls === 'pause-side');
+      const rules = cols[0] && elems(cols[0]).find((k) => k.cls === 'pause-rules');
+      if (!(cols.length === 1 && cols[0].cls === 'pause-cols' && side && rules)) {
+        pbad.shape.push(`${tag}: ${cols.map((k) => k.cls).join(' / ')}`);
+        continue;
+      }
+      const left = elems(side);
+      const leftCls = left.map((k) => k.tag === 'h2' ? 'h2' : k.cls);
+      const html = pauseHtml(r, so);
+      if (!(leftCls.join(',') === 'h2,title-row,title-row,title-row,title-row,seed' && /resume-btn[\s\S]*quit-btn[\s\S]*data-psound[\s\S]*data-volume[\s\S]*data-scare/.test(JSON.stringify(side)) && /rules-board small/.test(JSON.stringify(rules)) && (html.match(/rules-list/g) || []).length === 1))
+        pbad.shape.push(`${tag}: ${leftCls.join(',')}`);
+      const leftH = P.h2 + 4 * P.row + P.seed + P.gap * 5;
+      // rules: every line may take up to P.wrap lines; check the estimate needs no more
+      const ruleLines = HOWTO_RULES.map((k) => linesIn(t(k), B.ruleFont, ruleW));
+      const ctrlLines = t('howto.controls').split('\n').map((l) => linesIn(l, B.controlFont, ctrlW));
+      if ([...ruleLines, ...ctrlLines].some((n) => n > P.wrap)) pbad.wrap.push(`${tag}: ${ruleLines.join(',')} / ${ctrlLines.join(',')}`);
+      const rightH = 2 * (B.padY + B.border) + B.title + B.titleBelow + HOWTO_RULES.length * P.wrap * B.rule + B.listBelow + B.controlsAbove + ctrlLines.length * P.wrap * B.control;
+      const total = P.pad * 2 + Math.max(leftH, rightH);
+      if (!(total <= H)) pbad.tall.push(`${tag}: ${total}px (left ${leftH}, right ${rightH})`);
+      const leftW = Math.max(...left.filter((k) => k.cls === 'title-row').map((k) => lineW(k)));
+      if (leftW + P.colGap + P.rulesW > 1280 - 2 * 24) pbad.wide.push(`${tag}: ${Math.round(leftW)} + ${P.colGap} + ${P.rulesW}`);
+    }
+  }
+  check('touch pause: two columns, buttons + settings left, the rules right', pbad.shape.length === 0, pbad.shape.slice(0, 3).join(' | '));
+  check(`touch pause: fits in ${H} px, en + ja (no scrolling)`, pbad.tall.length === 0, pbad.tall.join(' | '));
+  check(`touch pause: each rule / control line takes ${P.wrap} lines at most (estimated)`, pbad.wrap.length === 0, pbad.wrap.join(' | '));
+  check('touch pause: both columns fit across the screen (estimated)', pbad.wide.length === 0, pbad.wide.join(' | '));
+  check('touch pause: buttons stay finger-sized (84 px+)', P.row >= TOUCH.minPress && num15('html.touch .pause-side .title-row', 'height') === P.row);
+  check(
+    'touch CSS: pause parts as laid out',
+    /padding:\s*24px 0/.test(rule15('html.touch .pause-wrap')) && P.pad === 24 &&
+      num15('html.touch .pause-wrap h2', 'line-height') === P.h2 &&
+      num15('html.touch .pause-cols', 'gap') === P.colGap && num15('html.touch .pause-side', 'gap') === P.gap &&
+      num15('html.touch .pause-rules', 'width') === P.rulesW && num15('html.touch .seed', 'line-height') === P.seed &&
+      /padding:\s*12px 22px/.test(rule15('html.touch .pause-rules .rules-board.small')) && B.padY === 12 && B.padX === 22 &&
+      num15('html.touch .pause-rules .rules-board.small', 'border-width') === B.border &&
+      num15('html.touch .pause-rules .rules-board.small .rules-title', 'line-height') === B.title &&
+      num15('html.touch .pause-rules .rules-board.small .rules-title', 'padding-bottom') + num15('html.touch .pause-rules .rules-board.small .rules-title', 'margin-bottom') + num15('html.touch .pause-rules .rules-board.small .rules-title', 'border-bottom-width') === B.titleBelow &&
+      num15('html.touch .pause-rules .rules-board.small .rules-list', 'line-height') === B.rule && num15('html.touch .pause-rules .rules-board.small .rules-list', 'margin-bottom') === B.listBelow &&
+      num15('html.touch .pause-rules .rules-board.small .rules-controls', 'line-height') === B.control &&
+      num15('html.touch .pause-rules .rules-board.small .rules-controls', 'padding-top') + num15('html.touch .pause-rules .rules-board.small .rules-controls', 'border-top-width') === B.controlsAbove &&
+      num15('html.touch .rules-board.small .rules-list', 'font-size') === B.ruleFont && num15('html.touch .rules-board.small .rules-controls', 'font-size') === B.controlFont,
+  );
+  check('touch CSS: the title / pause frames still scroll if ever needed (a fallback)', /overflow-y:\s*auto/.test(rule15('html.touch .title-wrap, html.touch .result-wrap, html.touch .pause-wrap, html.touch .intro-wrap.with-log')));
+
+  // the other full screens, by the same sums
+  const I = TOUCH.intro;
+  const ibad = [];
+  for (const lang of ['en', 'ja']) {
+    for (const l of logs) {
+      const text = l.blank ? '' : l[lang];
+      const page = l.blank ? I.pageY + I.head + 220 : I.pageY + I.head + linesIn(text, I.font, I.pageW - I.pageX) * I.line;
+      const total = I.pad * 2 + I.night + I.gap + Math.max(I.pageMin, page) + I.gap + I.begin;
+      if (!(total <= H)) ibad.push(`${lang} night ${l.night}: ${total}px`);
+    }
+  }
+  check(`touch security log: NIGHT n, the page and Begin fit in ${H} px (estimated, en + ja)`, ibad.length === 0, ibad.join(' | '));
+  check(
+    'touch CSS: security log as laid out',
+    num15('html.touch .intro-wrap.with-log .intro-night', 'line-height') === I.night && num15('.intro-wrap.with-log', 'gap') === I.gap &&
+      num15('html.touch .log-page', 'width') === I.pageW && num15('.log-page', 'min-height') === I.pageMin &&
+      /padding:\s*24px 36px 30px/.test(rule15('.log-page')) && I.pageY === 54 && I.pageX === 72 &&
+      num15('html.touch .log-head', 'line-height') + num15('.log-head', 'margin-bottom') === I.head &&
+      num15('html.touch .log-text', 'font-size') === I.font && num15('html.touch .log-text', 'line-height') === I.line &&
+      num15('html.touch .btn', 'min-height') === I.begin && /padding:\s*24px 0/.test(rule15('html.touch .title-wrap, html.touch .result-wrap, html.touch .pause-wrap, html.touch .intro-wrap.with-log')) && I.pad === 24,
+  );
+  // R's last entry: kept clear of "Tap to continue" at the bottom (about 50 px)
+  const L = TOUCH.lastLog;
+  const lbad = [];
+  for (const lang of ['en', 'ja']) {
+    const total = L.padY + L.head + linesIn(lastLog[lang], L.font, L.w - L.padX) * L.line;
+    if (!(total <= H - 2 * 50)) lbad.push(`${lang}: ${total}px`);
+  }
+  check(`touch ending: R's last entry fits in ${H} px, clear of the hint (estimated, en + ja)`, lbad.length === 0, lbad.join(' | '));
+  check(
+    "touch CSS: R's last entry as laid out",
+    num15('html.touch .ending-part .log-page.last-log', 'width') === L.w && num15('html.touch .ending-part.end-log', 'max-width') >= L.w &&
+      /padding:\s*16px 40px 20px/.test(rule15('html.touch .ending-part .log-page.last-log')) && L.padY === 36 && L.padX === 80 &&
+      num15('html.touch .ending-part .log-page.last-log .log-text', 'line-height') === L.line && L.head === I.head && L.font === 22,
+  );
+  // the duty record, the result (no new cards / lost) and the other parts of the ending: short, with text lines
+  // taken at 1.3 x their size (line-height: normal) they stay well under 720 px. New archive cards on the result
+  // screen scroll in their frame, as the archive does.
+  const dbad = [];
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    const duty = 22 + 26 + I.head + 6 * (24 * 1.3 + 14 + 1) + 22 + linesIn(t('ending.drawer', { n: 14, total: 15 }), 22, 900) * 22 * 1.5;
+    if (!(duty <= H)) dbad.push(`${lang} duty ${duty}`);
+    const clear = 24 * 2 + 60 * 1.3 + 24 * 1.3 + 26 + 3 * 24 * 1.7 + 84 + 4 * 16;
+    if (!(clear <= H)) dbad.push(`${lang} clear ${clear}`);
+    const longest = Math.max(...['ending.restore', 'ending.keep', 'ending.common', 'ending.onemore'].map((k) => linesIn(t(k), 30, 960)));
+    const line = 56 * 1.3 + 24 + longest * 30 * 1.6;
+    if (!(line <= H)) dbad.push(`${lang} ending line ${line}`);
+  }
+  check(`touch duty record, result and ending lines fit in ${H} px (estimated)`, dbad.length === 0, dbad.join(' | '));
+  setLang(langWas);
+  setTouchText(false);
+  setTouchLayout(false);
+  check('touch off again: PC title and pause markup as before', fingerprint(pcScreensText()) === PC_SCREENS_PRINT);
 }
 
 console.log(`\n${passes} passed, ${failures} failed`);

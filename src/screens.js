@@ -150,20 +150,26 @@ export function renderTitle(el, opts) {
         `</div>`
       : '';
   const marks = endingMarksHtml(opts.endings, opts.trueEnding);
+  const startBtn = `<button class="btn big start-btn">${esc(startLabel)}</button>`;
+  const prompt = `<p class="title-prompt">${esc(t('title.soundPrompt'))}</p>`;
+  const soundRow = `<div class="title-row"><span class="row-label">${esc(t('title.sound'))}</span>${soundBtns}</div>`;
+  const volumeRow = opts.sound === 'on' ? volumeRowHtml(opts.volume) : '';
+  const langRow = `<div class="title-row"><span class="row-label">${esc(t('title.language'))}</span>${langBtns}</div>`;
+  const scareRow = scareRowHtml(!!opts.reduceScare);
+  // Touch layout: two settings per line (sound + volume, language + scares) and the nights beside Start,
+  // so the whole title fits in 720 px without scrolling (TOUCH.title in src/camera.js). PC: one per line, as before.
+  const touch = isTouchText();
+  const pair = (html) => `<div class="title-pair">${html}</div>`;
+  const head = !opts.sound ? prompt : touch ? `<div class="title-pair title-start">${startBtn}${nightRow}</div>` : startBtn + nightRow;
+  const settings = touch ? pair(soundRow + volumeRow) + pair(langRow + scareRow) : soundRow + volumeRow + langRow + scareRow;
 
   el.innerHTML =
     `<div class="title-wrap">` +
     `<div class="title-rec"><span class="rec-dot"></span> REC</div>` +
     `<h1 class="title-name">${esc(t('title.name'))}</h1>` +
     `<p class="title-tag">${esc(t('title.tagline'))}</p>` +
-    (opts.sound
-      ? `<button class="btn big start-btn">${esc(startLabel)}</button>`
-      : `<p class="title-prompt">${esc(t('title.soundPrompt'))}</p>`) +
-    (opts.sound ? nightRow : '') +
-    `<div class="title-row"><span class="row-label">${esc(t('title.sound'))}</span>${soundBtns}</div>` +
-    (opts.sound === 'on' ? volumeRowHtml(opts.volume) : '') +
-    `<div class="title-row"><span class="row-label">${esc(t('title.language'))}</span>${langBtns}</div>` +
-    scareRowHtml(!!opts.reduceScare) +
+    head +
+    settings +
     `<div class="title-row"><button class="btn small ghost howto-btn">${esc(t('title.howto'))}</button>` +
     `<button class="btn small ghost archive-btn">${esc(t('title.archive', { n: (opts.cards || []).length, total: opts.cardTotal || 0 }))}</button>` +
     (opts.clearedNight > 0 ? `<span class="progress">${esc(t('title.progress', { n: opts.clearedNight }))}</span>` : '') +
@@ -430,18 +436,23 @@ export function renderEnding(el, choice, onDone, opts = {}) {
 
 // handlers: { onResume, onQuit, onReduceScare, onSound, onVolume }, reduceScare: current setting,
 // sound: { on, volume } current sound settings
+// Touch layout: two columns (buttons and settings on the left, the rules on the right) so it fits in 720 px
+// without scrolling (TOUCH.pause in src/camera.js). PC: one column, as before.
 export function renderPause(el, seed, handlers, reduceScare = false, sound = { on: false, volume: 1 }) {
-  el.innerHTML =
-    `<div class="pause-wrap">` +
+  const controls =
     `<h2>${esc(t('pause.title'))}</h2>` +
     `<div class="title-row"><button class="btn resume-btn">${esc(t('pause.resume'))}</button><button class="btn ghost quit-btn">${esc(
       t('pause.quit'),
     )}</button></div>` +
     soundRowHtml(!!sound.on) +
     volumeRowHtml(sound.volume) +
-    scareRowHtml(reduceScare) +
-    howtoHtml('small') +
-    `<div class="seed">${esc(t('pause.seed', { seed }))}</div>` +
+    scareRowHtml(reduceScare);
+  const seedHtml = `<div class="seed">${esc(t('pause.seed', { seed }))}</div>`;
+  el.innerHTML =
+    `<div class="pause-wrap">` +
+    (isTouchText()
+      ? `<div class="pause-cols"><div class="pause-side">${controls}${seedHtml}</div><div class="pause-rules">${howtoHtml('small')}</div></div>`
+      : controls + howtoHtml('small') + seedHtml) +
     `</div>`;
   el.querySelector('.resume-btn').addEventListener('click', handlers.onResume);
   el.querySelector('.quit-btn').addEventListener('click', handlers.onQuit);
