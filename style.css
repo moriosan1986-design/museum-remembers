@@ -229,6 +229,37 @@ button { font: inherit; color: inherit; }
   border-right: 1px solid #3a4845;
   pointer-events: none;
 }
+/* a hung model that came down (not one that vanished): two cut wires hang from the ceiling to just above
+   where it was, frayed at the end, swaying slowly (src/camera.js exhibitHtml) */
+.exhibit.hang.absent::before { display: none; } /* the whole rods would say it is still there */
+.cut-wires { position: absolute; left: 30%; right: 30%; top: -400px; height: calc(400px + 18%); pointer-events: none; }
+.cut-wires i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: linear-gradient(#3a4845 85%, rgba(58, 72, 69, 0.35));
+  transform-origin: 50% 0;
+  animation: wire-sway 6s ease-in-out infinite alternate;
+}
+.cut-wires i:first-child { left: 0; }
+.cut-wires i:last-child { right: 0; animation-duration: 7.4s; animation-delay: -2.5s; }
+/* the frayed end: two short strands spreading apart */
+.cut-wires i::before, .cut-wires i::after {
+  content: "";
+  position: absolute;
+  bottom: -5px;
+  left: 0;
+  width: 1px;
+  height: 7px;
+  background: rgba(58, 72, 69, 0.8);
+  transform-origin: 50% 0;
+  transform: rotate(18deg);
+}
+.cut-wires i::after { transform: rotate(-14deg); height: 6px; }
+@keyframes wire-sway { from { transform: rotate(-0.35deg); } to { transform: rotate(0.35deg); } }
+.reduce-scare .cut-wires i { animation: none; }
+@media (prefers-reduced-motion: reduce) { .cut-wires i { animation: none; } }
 
 /* corridor */
 .corridor { position: absolute; inset: 0; }

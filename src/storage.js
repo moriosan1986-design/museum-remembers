@@ -10,6 +10,7 @@ const DEFAULTS = {
   reduceScare: false, // true -> the failure shows only the blackout and the text (no face at the camera)
   cards: [], // archive card ids opened, in the order they opened (data/archive.js)
   seenTheory: [], // theory anomaly ids that have appeared in any night (unseen ones come first)
+  seenPlain: [], // plain anomaly ids that have appeared in any night (unseen ones come first)
   endings: [], // endings seen: 'restore' | 'keep'
   trueEnding: false, // true once R's last entry has been shown (it stays in the archive)
   // Per night (key: night number): the numbers of the last clear { found, missed, falseReports, archiveUses }
