@@ -11,14 +11,14 @@ const FINALE_NOISE = 0.8; // seconds of picture noise as the unknown shape appea
 export const CHOICES = ['restore', 'keep'];
 
 export class Night {
-  // seenTheory: theory anomaly ids met in earlier nights (they come after the unseen ones)
-  constructor({ number, config, rooms, anomalies, seed, nightSeconds, seenTheory = [] }) {
+  // seenTheory / seenPlain: theory / plain anomaly ids met in earlier nights (they come after the unseen ones)
+  constructor({ number, config, rooms, anomalies, seed, nightSeconds, seenTheory = [], seenPlain = [] }) {
     this.number = number;
     this.config = config;
     this.rooms = rooms;
     this.nightSeconds = nightSeconds;
     this.seed = seed;
-    this.engine = new AnomalyEngine({ rooms, anomalies, config, seed, seen: seenTheory });
+    this.engine = new AnomalyEngine({ rooms, anomalies, config, seed, seen: seenTheory, seenPlain });
     this.fixedTheory = []; // theory anomaly ids set right this night (reported or sent back), in order
     this.unknown = null; // night 5 finale: { room, exhibit, look } once it has started
     this.choice = null; // 'restore' | 'keep' once the night 5 finale is over

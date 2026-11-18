@@ -597,6 +597,21 @@ for (const def of anomalies.filter((a) => a.kind === 'theory')) {
   const bronto = anomalies.find((a) => a.id === 'bronto-label');
   const apato = rooms.find((r) => r.id === 'jurassic').exhibits.find((e) => e.id === 'apatosaurus');
   check('plaque anomaly: shadow keeps the look of now (no skull)', threatLook(apato, bronto) === 'apatosaurus');
+  // plaque anomalies (the shape did not change): the picture of now, blacked out, not the silhouette
+  for (const id of ['bronto-label', 'ovi-label', 'coelo-cannibal']) {
+    const def = anomalies.find((a) => a.id === id);
+    const ex = rooms.find((r) => r.id === def.room).exhibits.find((e) => e.id === def.exhibit);
+    const want = `assets/exhibits/${ex.id}.webp`;
+    const sh = shadowArtHtml(ex, undefined, def);
+    const pk = peekArtHtml(ex, undefined, def);
+    const ok = (h) => h.includes('<img') && !h.includes('<svg') && h.includes(want) && h.includes('blackened');
+    check(`${id}: shadow / peek are the picture of now, blacked out`, !art.now.includes(ex.id) || (ok(sh) && ok(pk) && sh.includes('threat-shadow') && pk.includes('threat-peek')), sh);
+  }
+  const noArt = { now: [], old: [], old2: [], unknown: false, rooms: [] };
+  check('plaque anomaly, no picture at all -> silhouette', shadowArtHtml(apato, noArt, bronto).includes('<svg') && peekArtHtml(apato, noArt, bronto).includes('<svg'));
+  check('plaque anomaly, only the old picture -> not the old picture (the shape did not change)', !shadowArtHtml(apato, { ...noArt, old: ['apatosaurus'] }, bronto).includes('_old'));
+  const skull = anomalies.find((a) => a.id === 'apato-skull');
+  check('old-look anomaly with its picture: still the old picture', shadowArtHtml(apato, { ...noArt, now: ['apatosaurus'], old: ['apatosaurus'] }, skull).includes('apatosaurus_old.webp'));
   // the corridor camera passes the anomaly on
   const night = quietNight(5);
   night.force('iguanodon-kangaroo');
@@ -955,6 +970,15 @@ section('five nights');
   check('open nights', openNights(0, 5).join() === '1' && openNights(2, 5).join() === '1,2,3' && openNights(9, 5).join() === '1,2,3,4,5');
   const s = { cards: [] };
   check('addUnique', addUnique(s, 'cards', 'a') && !addUnique(s, 'cards', 'a') && addUnique(s, 'endings', 'keep') && s.cards.length === 1 && s.endings[0] === 'keep');
+  // seenPlain: saved like seenTheory, broken values become an empty list
+  const sp = normalize(null);
+  check('seenPlain: empty list by default', Array.isArray(sp.seenPlain) && sp.seenPlain.length === 0);
+  check('seenPlain: kept through JSON', addUnique(sp, 'seenPlain', 'coelo-flip') && normalize(JSON.parse(JSON.stringify(sp))).seenPlain.join() === 'coelo-flip');
+  check('seenPlain: broken save -> empty list', [null, 'x', 3, { a: 1 }].every((v) => Array.isArray(normalize({ seenPlain: v }).seenPlain) && normalize({ seenPlain: v }).seenPlain.length === 0));
+  // ?reset removes the whole save (seenPlain with it) before it is loaded
+  const mainSrc = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  const storageSrc = readFileSync(join(ROOT, 'src/storage.js'), 'utf8');
+  check('?reset clears the save, seenPlain included', /if \(params\.reset\) storage\.clear\(\);\s*const saved = storage\.load\(\);/.test(mainSrc) && /removeItem\(KEY\)/.test(storageSrc) && /seenPlain: \[\]/.test(storageSrc));
 }
 {
   // all fifteen theory anomalies come up at least once over five nights (a player who keeps up)
@@ -1022,6 +1046,68 @@ section('five nights');
   let firstTheory = null;
   for (let t = 0.25; t < 180 && !firstTheory; t += 0.25) for (const ev of e.update(t, 'corridor')) if (theoryIds.includes(ev.id)) firstTheory = ev.id;
   check('the one theory never seen before comes first', firstTheory === 'stego-flat', String(firstTheory));
+
+  // plain anomalies are remembered too: the ones no night has shown come before the ones seen before
+  const plainDefs = anomalies.filter((a) => a.kind === 'plain');
+  const plainOnly = { ...n1, scripted: [], spawnMin: 0.5, spawnMax: 0.5, maxActive: 99, theoryRatio: 0, newTheory: 0, plainMissAfter: 9999, types: [...ANOMALY_TYPES] };
+  const firstPlains = (seed, seenPlain, count) => {
+    const eng = new AnomalyEngine({ rooms, anomalies, config: plainOnly, seed, seenPlain });
+    const out = [];
+    for (let t = 0.25; t < 120 && out.length < count; t += 0.25) for (const ev of eng.update(t, 'corridor')) if (ev.type === 'spawn') out.push(ev.id);
+    return out;
+  };
+  {
+    const bad = [];
+    for (let seed = 1; seed <= 10; seed++) {
+      const seenPlain = plainDefs.filter((_, i) => i % 3 !== seed % 3).map((d) => d.id); // about two thirds seen
+      const fresh = plainDefs.length - seenPlain.length;
+      const got = firstPlains(seed, seenPlain, fresh);
+      if (got.length !== fresh || got.some((id) => seenPlain.includes(id))) bad.push(`seed ${seed}: ${got.join(',')}`);
+      // and then the ones seen before, still no repeat within the night
+      const all = firstPlains(seed, seenPlain, plainDefs.length);
+      if (new Set(all).size !== all.length) bad.push(`seed ${seed}: repeat ${all.join(',')}`);
+    }
+    check('plain never seen in any night comes before plain seen in earlier nights (10 seeds)', bad.length === 0, bad.slice(0, 3).join(' | '));
+    // every plain seen: repeats are fine again, the night still goes on
+    const again = firstPlains(4, plainDefs.map((d) => d.id), 6);
+    check('every plain seen: plain anomalies still come', again.length === 6 && new Set(again).size === 6, again.join(','));
+    // broken saves: the engine does not fall over
+    let ok = true;
+    for (const junk of [null, 'x', 42, { a: 1 }]) {
+      try {
+        if (firstPlains(2, junk, 3).length !== 3) ok = false;
+        const nt = new Night({ number: 1, config: nightConfig(1), rooms, anomalies, seed: 2, nightSeconds: NIGHT_SECONDS, seenTheory: junk, seenPlain: junk });
+        nt.update(1, 'corridor');
+      } catch (err) {
+        ok = false;
+      }
+    }
+    check('broken seenPlain / seenTheory: no crash', ok);
+  }
+  {
+    // five nights with memory: plain repeats across nights only after every plain of those kinds was seen
+    const seenP = new Set();
+    let early = 0;
+    for (let no = 1; no <= LAST_NIGHT; no++) {
+      const night = new Night({ number: no, config: nightConfig(no), rooms, anomalies, seed: 30 + no, nightSeconds: NIGHT_SECONDS, seenPlain: [...seenP] });
+      const before = new Set(seenP);
+      const types = nightConfig(no).types;
+      while (night.state === 'playing') {
+        for (const ev of night.update(0.25, 'corridor')) {
+          if (ev.type !== 'spawn') continue;
+          const def = anomalies.find((a) => a.id === ev.id);
+          if (def.kind !== 'plain') continue;
+          const left = plainDefs.filter((d) => (!types || types.includes(d.effect.type)) && !before.has(d.id) && !night.engine.used.has(d.id) && (d.exhibit === def.exhibit || night.engine.canPlace(d, 'corridor')));
+          if (before.has(def.id) && left.length) early++;
+          seenP.add(def.id);
+        }
+        fixAll(night);
+        if (night.threat) night.report('corridor', SHADOW);
+      }
+    }
+    check('five nights: a plain from an earlier night only when none unseen was left', early === 0, String(early));
+  }
+  check('main.js remembers plain anomalies as seenPlain', /'seenTheory' : 'seenPlain'/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')) && /seenPlain: saved\.seenPlain/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')));
 }
 
 // ---------- story: archive ----------
@@ -1258,6 +1344,22 @@ const roomOf = (id) => rooms.find((r) => r.id === id);
   check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('skeleton')), { now: [], old: [], unknown: false, rooms: [] })) && !hasPed(exhibitHtml(base(exOf('pteranodon')), { now: [], old: [], unknown: false, rooms: [] })));
   const vanish = anomalies.find((a) => a.effect.type === 'vanish' && art.now.includes(a.exhibit));
   if (vanish) check(`vanish (${vanish.id}) is not "left its pedestal": no game pedestal`, !hasPed(exhibitHtml(viewState(roomOf(vanish.room), [vanish]).items.find((i) => i.ex.id === vanish.exhibit))));
+
+  // hung model: came down -> cut wires stay; vanished -> nothing; floor exhibits never have them
+  const wires = (h) => h.includes('class="cut-wires"');
+  const sea = roomOf('seasky');
+  const hungIn = (defs, absent, id) => exhibitHtml(viewState(sea, defs, absent).items.find((i) => i.ex.id === id));
+  check('hung model that came down (absent): cut wires', exOf('mosasaurus').hang === true && wires(hungIn([], ['mosasaurus'], 'mosasaurus')) && hungIn([], ['mosasaurus'], 'mosasaurus').includes('figure gone'));
+  check('hung model that came down, without art: cut wires too', wires(exhibitHtml(viewState(sea, [], ['mosasaurus']).items.find((i) => i.ex.id === 'mosasaurus'), { now: [], old: [], unknown: false, rooms: [] })));
+  check('hung model that vanished: no wires', !wires(hungIn([anomalies.find((a) => a.id === 'ptera-vanish')], [], 'pteranodon')));
+  check('hung model in place / showing its anomaly: no wires', !wires(hungIn([], [], 'mosasaurus')) && !wires(hungIn([anomalies.find((a) => a.id === 'mosa-fringe')], [], 'mosasaurus')));
+  check('floor exhibit that came down: no wires', night.engine.stageOf('trex-upright') === 'absent' && !wires(html('trex')));
+  const night2 = quietNight(8);
+  night2.force('mosa-fringe');
+  run(night2, AT.absent + 5, 'triassic');
+  check('mosa-fringe left alone: CAM 4 keeps the cut wires', night2.engine.stageOf('mosa-fringe') === 'absent' && feedScene(sea, night2).html.includes('class="cut-wires"'));
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  check('cut wires: still with reduced motion and with "reduce jump scares"', /prefers-reduced-motion: reduce\)\s*\{\s*\.cut-wires i \{ animation: none; \}/.test(css) && /\.reduce-scare \.cut-wires i \{ animation: none; \}/.test(css) && /classList\.toggle\('reduce-scare'/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')));
 }
 {
   // threat art: old picture blacked out when listed, else the silhouette
@@ -2245,7 +2347,8 @@ const pcRailText = () => {
     }
   }
   setLang(langWas);
-  return s;
+  // the cut wires of a hung model that came down (added later) are not part of the rail: left out of the print
+  return s.split('<div class="cut-wires"><i></i><i></i></div>').join('');
 };
 const PC_RAIL_PRINT = 'ad28c8e9'; // taken before the touch layout was added
 const PC_SIDE_PRINT = '1130b60b'; // the side panel markup of Monitor.build(), moved as it was into sideHtml()

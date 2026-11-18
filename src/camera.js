@@ -360,6 +360,8 @@ export function exhibitHtml(it, m = art) {
     `<div class="spot"></div>` +
     `<div class="figure${it.flip ? ' flip' : ''}${it.gone ? ' gone' : ''}">${figureInner(fa)}</div>` +
     (showsPedestal(it, m) ? `<div class="pedestal"></div>` : '') +
+    // a hung model that came down leaves its cut wires (one that vanished leaves nothing)
+    (ex.hang && it.absent ? `<div class="cut-wires"><i></i><i></i></div>` : '') +
     `</div>`
   );
 }

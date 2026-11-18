@@ -61,8 +61,13 @@ const game = {
   newCards: [], // card ids opened this night
 };
 
+// The stage carries the setting as a class: style.css stills small movements with it (the cut wires)
+const markReduceScare = () => stage.classList.toggle('reduce-scare', !!saved.reduceScare);
+markReduceScare();
+
 function setReduceScare(v) {
   saved.reduceScare = !!v;
+  markReduceScare();
   persist();
 }
 
@@ -280,7 +285,7 @@ const sound = audio.createSoundDirector({
 function beginMonitor(n) {
   sound.reset();
   const seed = params.seed || randomSeed();
-  game.night = new Night({ number: n, config: nightConfig(n), rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS, seenTheory: saved.seenTheory });
+  game.night = new Night({ number: n, config: nightConfig(n), rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS, seenTheory: saved.seenTheory, seenPlain: saved.seenPlain });
   game.newCards = [];
   game.cam = 0;
   if (params.anomaly) game.night.force(params.anomaly);
@@ -394,13 +399,13 @@ function openCards() {
   }
 }
 
-// Theory anomalies that appeared are remembered across nights (unseen ones come first)
+// Anomalies that appeared are remembered across nights (unseen ones come first)
 function noteSeen(events) {
   let changed = false;
   for (const ev of events) {
     if (ev.type !== 'spawn') continue;
     const def = anomalies.find((a) => a.id === ev.id);
-    if (def && def.kind === 'theory' && storage.addUnique(saved, 'seenTheory', def.id)) changed = true;
+    if (def && storage.addUnique(saved, def.kind === 'theory' ? 'seenTheory' : 'seenPlain', def.id)) changed = true;
   }
   if (changed) persist();
 }

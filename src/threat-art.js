@@ -3,7 +3,8 @@
 //   1. THREAT_ART below (dedicated pictures)
 //   2. the old-look picture the anomaly showed (<id>_old.webp / <id>_old2.webp, listed in
 //      data/art-manifest.js), blacked out
-//   3. that old silhouette (src/silhouettes.js), or the current one if the anomaly did not change the shape
+//   3. when the anomaly did not change the shape (a plaque): the picture of now (<id>.webp), blacked out
+//   4. the silhouette (src/silhouettes.js) of that look: only when the picture of it is missing
 //
 // def: the anomaly that brought the exhibit down (data/anomalies.js). It decides which old look is used
 // (an Iguanodon that left as a kangaroo is a kangaroo in the corridor). Without def: the first old look.
@@ -13,7 +14,7 @@
 // (either field may be left out; the fallbacks above are used for what is missing)
 
 import { silhouetteSvg } from './silhouettes.js';
-import { art as manifest, hasOld, exhibitSrc } from '../data/art-manifest.js';
+import { art as manifest, hasOld, hasNow, exhibitSrc } from '../data/art-manifest.js';
 import { oldVariant } from '../data/anomalies.js';
 
 export const THREAT_ART = {};
@@ -37,8 +38,11 @@ function art(ex, kind, m, def) {
   const custom = THREAT_ART[ex.id] && THREAT_ART[ex.id][kind];
   if (custom) return `<img class="art" src="${esc(custom)}" alt="" draggable="false">`;
   const v = variantOf(ex, def);
-  if (v && hasOld(ex.id, m, v))
-    return `<img class="art blackened threat-${kind}" src="${esc(exhibitSrc(ex.id, v))}" alt="" draggable="false">`;
+  const img = (variant) =>
+    `<img class="art blackened threat-${kind}" src="${esc(exhibitSrc(ex.id, variant))}" alt="" draggable="false">`;
+  if (v && hasOld(ex.id, m, v)) return img(v);
+  // The shape did not change (a plaque): its picture of now, blacked out the same way
+  if (!v && hasNow(ex.id, m)) return img('');
   return silhouetteSvg(threatLook(ex, def), `threat-${kind}`);
 }
 

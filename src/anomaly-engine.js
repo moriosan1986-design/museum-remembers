@@ -10,6 +10,8 @@
 //  - scripted anomalies (config.scripted) come first, at their time (or as soon as the room is not watched)
 //  - 'theory' anomalies never seen in earlier nights (seen) come before the others; while this night has shown
 //    fewer than config.newTheory of them, the next anomaly is one of them (if one can be placed)
+//  - within the kind picked (theory / plain): never shown in any night (seen / seenPlain) first, then not
+//    shown this night, then any
 //
 // Stages (seconds are night settings, data/nights.js)
 //  'anomaly'  : the exhibit looks different. Reporting the exhibit fixes it.
@@ -30,14 +32,16 @@ export const SHADOW = '@shadow'; // exhibit id used to report the figure in the 
 const THREAT = ['corridor', 'door'];
 
 export class AnomalyEngine {
-  constructor({ rooms, anomalies, config, seed, seen = [] }) {
+  constructor({ rooms, anomalies, config, seed, seen = [], seenPlain = [] }) {
     this.rooms = rooms;
     this.defs = anomalies;
     this.config = config;
     this.rng = createRng(seed);
     this.active = []; // [{ def, at, stage, age }]
     this.used = new Set();
-    this.seenBefore = new Set(seen); // theory ids met in earlier nights
+    const list = (v) => (Array.isArray(v) ? v : []);
+    this.seenBefore = new Set(list(seen)); // theory ids met in earlier nights
+    this.seenPlainBefore = new Set(list(seenPlain)); // plain ids met in earlier nights
     this.stopped = false; // true -> no more spawns, nothing moves (night 5 finale)
     this.scripted = (config.scripted || []).map((s) => ({ ...s, done: false }));
     this.nextAt = this.scripted.length ? Infinity : this.interval(0);
@@ -123,6 +127,11 @@ export class AnomalyEngine {
     return d.kind === 'theory' && !this.seenBefore.has(d.id);
   }
 
+  // Never shown in any earlier night (theory or plain)
+  isNew(d) {
+    return !(d.kind === 'theory' ? this.seenBefore : this.seenPlainBefore).has(d.id);
+  }
+
   // Theory anomalies shown this night that no earlier night had shown
   newTheoryCount() {
     return this.defs.filter((d) => this.used.has(d.id) && this.isNewTheory(d)).length;
@@ -143,7 +152,7 @@ export class AnomalyEngine {
     let pool = open.filter((d) => (d.kind === 'theory') === wantTheory);
     if (!pool.length) pool = open;
     const fresh = pool.filter((d) => !this.used.has(d.id));
-    const never = fresh.filter((d) => this.isNewTheory(d));
+    const never = fresh.filter((d) => this.isNew(d)); // 1. no night has shown it, 2. not this night, 3. any
     return this.rng.pick(never.length ? never : fresh.length ? fresh : pool);
   }
 
