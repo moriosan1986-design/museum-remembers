@@ -95,8 +95,11 @@ export const anomalies = [
   { id: 'triassic-prints', room: 'triassic', exhibit: MARK.prints, kind: 'plain', effect: { type: 'prints', from: 'plateosaurus', trail: { x0: 55, y0: 78.5, x1: 61.5, y1: 89.5 } } },
   { id: 'jurassic-prints', room: 'jurassic', exhibit: MARK.prints, kind: 'plain', effect: { type: 'prints', from: 'brachiosaurus', trail: { x0: 63.8, y0: 76.5, x1: 64.6, y1: 89.5 } } },
   { id: 'cretaceous-prints', room: 'cretaceous', exhibit: MARK.prints, kind: 'plain', effect: { type: 'prints', from: 'spinosaurus', trail: { x0: 69.3, y0: 76.5, x1: 69.9, y1: 89.5 } } },
-  { id: 'jurassic-intruder', room: 'jurassic', exhibit: MARK.intruder, kind: 'plain', effect: { type: 'intruder', x: 96.4, y: 64.8 } },
-  { id: 'cretaceous-intruder', room: 'cretaceous', exhibit: MARK.intruder, kind: 'plain', effect: { type: 'intruder', x: 9, y: 31.5 } },
+  // The figures stand on the floor at the back wall, where it is lighter (20261118-museum-29). The clickable boxes
+  // of the back row cover the whole Jurassic mural, so there it stands in front of the right-hand pillar; in the
+  // Cretaceous Hall in front of the left of the mural (its feet, which take no clicks, reach the T. rex's box).
+  { id: 'jurassic-intruder', room: 'jurassic', exhibit: MARK.intruder, kind: 'plain', effect: { type: 'intruder', x: 97.3, y: 64.5 } },
+  { id: 'cretaceous-intruder', room: 'cretaceous', exhibit: MARK.intruder, kind: 'plain', effect: { type: 'intruder', x: 16, y: 63.2 } },
   { id: 'preplab-intruder', room: 'preplab', exhibit: MARK.intruder, kind: 'plain', effect: { type: 'intruder', x: 39, y: 67.5 } },
 ];
 
