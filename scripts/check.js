@@ -149,8 +149,8 @@ for (const id of ['trex-upright', 'iguanodon-horn', 'raptor-scaly', 'bronto-labe
   const skull = rooms.find((r) => r.id === 'preplab').exhibits.find((e) => e.id === 'triceratops-skull');
   check('ovi-old: the Oviraptor old look', by('ovi-old').room === 'cretaceous' && by('ovi-old').exhibit === 'oviraptor' && oldVariant(by('ovi-old')) === 'old');
   check('ovi-old: look.old is the oviraptor-thief silhouette', ovi.look.old === 'oviraptor-thief' && 'oviraptor-thief' in shapes);
-  check('ovi-old: no oviraptor_old.webp in the manifest yet (silhouette until the art comes)', !art.old.includes('oviraptor'));
-  check('ovi-old: the old look is drawn as the silhouette', (() => { const fa = figureArt(ovi, { old: true }); return fa.kind === 'sil' && fa.key === 'oviraptor-thief'; })());
+  check('ovi-old: oviraptor_old.webp is in the manifest', art.old.includes('oviraptor'));
+  check('ovi-old: the old look is drawn from the picture (silhouette when the art list has none)', (() => { const fa = figureArt(ovi, { old: true }); const fb = figureArt(ovi, { old: true }, { now: [], old: [], unknown: false, rooms: [] }); return fa.kind === 'art' && fb.kind === 'sil' && fb.key === 'oviraptor-thief'; })());
   check('ovi-old and ovi-label are never out together', clash(by('ovi-old'), by('ovi-label')));
   check('skull-bison: the plaque reads Bison alticornis / バイソン・アルティコルニス', by('skull-bison').room === 'preplab' && by('skull-bison').exhibit === 'triceratops-skull' && by('skull-bison').effect.type === 'label' && dict.en[by('skull-bison').effect.labelKey] === 'Bison alticornis' && dict.ja[by('skull-bison').effect.labelKey] === 'バイソン・アルティコルニス');
   check('skull-bison: the look does not change', oldVariant(by('skull-bison')) === null && skull.look.old === null);

@@ -44,9 +44,11 @@ export const art = {
     'plateosaurus',
     'mosasaurus',
     'apatosaurus',
+    'oviraptor',
   ],
   old2: ['iguanodon'],
   unknown: true,
+  plinth: true,
   rooms: ['triassic', 'jurassic', 'cretaceous', 'seasky', 'preplab', 'corridor'],
 };
 
@@ -54,6 +56,8 @@ export const art = {
 export const ROOM_FILE = { preplab: 'lab' };
 
 export const exhibitSrc = (id, variant = '') => `assets/exhibits/${id}${variant ? `_${variant}` : ''}.webp`;
+// The empty plinth an exhibit leaves behind (plinth_empty.webp), listed with plinth: true
+export const PLINTH_SRC = 'assets/exhibits/plinth_empty.webp';
 export const roomSrc = (roomId) => `assets/rooms/room_${ROOM_FILE[roomId] || roomId}.webp`;
 
 export const hasNow = (id, m = art) => m.now.includes(id);
@@ -70,6 +74,7 @@ export function manifestFiles(m = art, finaleExhibit = 'trex') {
     ...m.now.map((id) => exhibitSrc(id)),
     ...OLD_VARIANTS.flatMap((v) => (m[v] || []).map((id) => exhibitSrc(id, v))),
     ...(m.unknown ? [exhibitSrc(finaleExhibit, 'unknown')] : []),
+    ...(m.plinth ? [PLINTH_SRC] : []),
     ...m.rooms.map((r) => roomSrc(r)),
   ];
 }
