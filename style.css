@@ -809,7 +809,7 @@ html.touch .rules-board.small .rules-controls { font-size: 18px; }
 html.touch .intro-wrap.with-log .intro-night { line-height: 52px; }
 html.touch .log-page { width: 1000px; }
 html.touch .log-head { font-size: 16px; line-height: 20px; }
-html.touch .log-text { font-size: 22px; line-height: 30px; }
+html.touch .log-text { font-size: 22px; line-height: 28px; }
 html.touch .result-wrap p, html.touch .stats { font-size: 24px; }
 html.touch .result-wrap.with-cards .stats { font-size: 22px; }
 html.touch .card-name { font-size: 26px; }
@@ -849,7 +849,7 @@ html.touch .log-page.last-log .log-text { font-size: 22px; }
 /* R's last entry in the ending (TOUCH.lastLog): wider, so it fits in 720 px */
 html.touch .ending-part.end-log { max-width: 1160px; }
 html.touch .ending-part .log-page.last-log { width: 1100px; padding: 16px 40px 20px; }
-html.touch .ending-part .log-page.last-log .log-text { line-height: 30px; }
+html.touch .ending-part .log-page.last-log .log-text { line-height: 26px; }
 
 /* camera feed: readable OSD, lines and the report popup with finger-sized buttons */
 html.touch .osd { font-size: 22px; }

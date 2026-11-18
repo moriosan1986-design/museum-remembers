@@ -155,9 +155,10 @@ export const TOUCH = {
   title: { pad: 16, gap: 12, name: 64, nameLine: 72, tag: 28, prompt: 28, start: 96, row: 84, marks: 28, notice: 24, foot: 20, pairGap: 40 },
   pause: { pad: 24, gap: 12, colGap: 48, h2: 52, row: 84, seed: 20, rulesW: 640, wrap: 2,
     board: { padY: 12, padX: 22, border: 1, title: 30, titleBelow: 16, ruleFont: 22, rule: 32, indent: 1.6, listBelow: 8, controlsAbove: 7, controlFont: 18, control: 26 } },
-  //   intro: pageW 1000 / line 30 since night 4's log got four more lines (it still fits without scrolling).
-  intro: { pad: 24, gap: 18, night: 52, pageW: 1000, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 30, begin: 84 },
-  lastLog: { w: 1100, padY: 36, padX: 80, head: 34, font: 22, line: 30 },
+  //   intro: pageW 1000 / line 30 since night 4's log got four more lines (it still fits without scrolling);
+  //   line 28 and lastLog line 26 since the English was rewritten as plainer, longer sentences (memo 25).
+  intro: { pad: 24, gap: 18, night: 52, pageW: 1000, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 28, begin: 84 },
+  lastLog: { w: 1100, padY: 36, padX: 80, head: 34, font: 22, line: 26 },
   screenH: 720,
 };
 let touchLayout = false;

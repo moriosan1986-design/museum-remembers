@@ -1,6 +1,8 @@
 // Security log: one page per night, left by the guard who had this shift before you.
-// Shown on the night's start screen (can be skipped). 60-100 words in English, 150-260 characters in Japanese
-// (night 4: up to 120 words / 300 characters, it hints at the kinds of anomaly new that night).
+// Shown on the night's start screen (can be skipped). 60-130 words in English, 150-260 characters in Japanese
+// (night 4: up to 300 characters, it hints at the kinds of anomaly new that night).
+// The English reads as a plain note a person left (wording: memo 20261118-museum-25-en-log-rewrite):
+// whole sentences, no long dashes, straight quotes, signed "R.".
 // The Japanese is not a translation: the same content, written as natural Japanese (wording: memo
 // 20261118-museum-24-finale-explain-ja-rewrite). Each line is a paragraph, as many as in English.
 //
@@ -14,11 +16,11 @@ export const logs = [
     night: 1,
     blank: false,
     en:
-      'To whoever takes the night shift,\n' +
-      'Keys are in the top drawer. The coffee machine works if you hit the side. Six cameras. Check all of them.\n' +
-      'One more thing. During the night, the exhibits get old. Not dusty. Old. A pose, a name, a shape nobody believes in anymore. When you see one, report it and it goes back. Do not ask why.\n' +
-      'Do not leave one old for long. Watch the corridor.\n' +
-      '— R.',
+      'To whoever has the night shift after me,\n' +
+      'The keys are in the top drawer. The coffee machine works if you hit it on the side. There are six cameras and you need to check all of them.\n' +
+      "One more thing. At night the exhibits go old. I don't mean dusty. I mean they go back to a pose or a name or a shape that nobody has believed in for years. If you see one like that, report it and it goes back to normal. Please don't ask me why.\n" +
+      "Don't leave an old one alone for long. And keep an eye on the corridor.\n" +
+      'R.',
     ja:
       '次に夜勤をやる人へ\n' +
       '鍵は机のいちばん上の引き出しに入れてある。コーヒーの機械は、横をたたくと動く。カメラは6台ある。ぜんぶ見てくれ。\n' +
@@ -30,11 +32,11 @@ export const logs = [
     night: 2,
     blank: false,
     en:
-      'This place opened more than a hundred years ago. I read it in the old guidebooks in the office.\n' +
-      'Every time the science changed, they built the models again. A new pose, new skin, a new name on the plaque. The old ones were never thrown away. They went downstairs, into the storeroom, wrapped in sheets.\n' +
-      "Don't trust the plaques either. Even the names go old.\n" +
-      'I counted the inventory. Some animals have been made four times.\n' +
-      'Four of the same animal, down there in the dark. Under us.',
+      'This place has been open for more than a hundred years. I found that in an old guidebook in the office.\n' +
+      'Every time the science changed, they rebuilt the models with a different pose, different skin and a different name on the plaque. They never threw the old ones out. They wrapped them in sheets and took them down to the storeroom.\n' +
+      "Don't trust the plaques either. The names go old as well.\n" +
+      'I went through the inventory. Some animals have been built four times.\n' +
+      'So there are four of the same animal standing down there in the dark, right under us.',
     ja:
       'この博物館は、できてからもう100年を超えている。事務室にあった古い案内書に、そう書いてあった。\n' +
       '学説が変わるたびに、模型は作り直されてきた。姿勢を変え、皮膚を変え、札の名前を変えて。古い模型は捨てなかったらしい。シーツをかぶせて、地下の収蔵庫に下ろしたそうだ。\n' +
@@ -46,12 +48,12 @@ export const logs = [
     night: 3,
     blank: false,
     en:
-      'I went down to the storeroom today. Daytime, lights on.\n' +
-      'The door is dented. From the inside. Low and wide, the way something heavy leans when it has waited a long time.\n' +
-      'The inventory has a column for why each one was put away. The same word, all the way down: error. Error. Error.\n' +
-      'They were not errors when they were made. People stood in front of them and believed.\n' +
-      "A hall that goes dark is doing something it doesn't want seen. And remember which way they were facing.\n" +
-      'I left the light on down there. I don’t know why.',
+      'I went down to the storeroom today, in the daytime, with the lights on.\n' +
+      'The door is dented from the inside. The dent is low and wide, as if something heavy had been leaning on it for a long time.\n' +
+      'The inventory has a column for the reason each model was put away. Every line has the same word in it, which is "error".\n' +
+      'But they were not errors on the day they were made. People stood in front of them and believed that was what the animal looked like.\n' +
+      'If a hall goes dark, something in it does not want to be watched. Also, remember which way each exhibit was facing.\n' +
+      "I left the light on down there. I can't tell you why I did that.",
     ja:
       '昼のうちに、収蔵庫へ下りてみた。明かりをつけて。\n' +
       '扉が内側からへこんでいた。低いところが、広く。重いものが長いあいだ、もたれて待っていたみたいに。\n' +
@@ -65,14 +67,14 @@ export const logs = [
     blank: false,
     en:
       'check the plaque matches what stands over it\n' +
-      'the hanging ones. check which way is up\n' +
+      'with the hanging ones check which way is up\n' +
       'look at the floor too\n' +
       'if someone is standing in a room report that too. it may be me. report it anyway\n' +
-      'cant sleep in the day anymore\n' +
-      'they are not angry. i was wrong about that. they only want to go back. to the halls. to the light. to where they were looked at\n' +
-      'the rex downstairs stands straight up like in my school book. i liked that one. i drew it again and again\n' +
-      'everything i know about them i learned as a boy\n' +
-      'will what i know get old too\n' +
+      'i cant sleep in the day anymore\n' +
+      'i was wrong about them being angry. they only want to go back up to the halls where the lights are on and people used to look up at them\n' +
+      'the rex downstairs stands straight up like the one in my school book. i liked that picture. i copied it over and over\n' +
+      'everything i know about dinosaurs i learned as a boy\n' +
+      'will the things i know go old too\n' +
       'will i',
     ja:
       '札と、その上に立っているやつが合っているか見ろ\n' +
@@ -91,16 +93,17 @@ export const logs = [
 
 // R's last entry: what the blank night 5 page held. Shown after night 5 only when all ten archive cards
 // are open (true ending), then kept in the archive. Paragraphs are separated by an empty line.
-// The wording is fixed by the design memo (ja: 20261118-museum-24-finale-explain-ja-rewrite): do not edit.
+// The wording is fixed by the design memo (ja: 20261118-museum-24-finale-explain-ja-rewrite,
+// en: 20261118-museum-25-en-log-rewrite): do not edit.
 export const lastLog = {
   en: [
-    'Last entry.',
-    'I stopped reporting all of them a while ago. Every night I let one stay. The one that looked most tired of standing the right way.',
-    "They don't want the office. They want the floor. To stand where they stood when people looked up at them and believed.",
-    'We built them wrong. Then we were ashamed, and we put them in the basement. But they were the best we knew. That is not the same as a lie.',
-    "I wrote the plaque myself. Night guard. Twentieth-century reconstruction. Put me in the prep lab. It's quiet there.",
-    'Whoever reads this: you will be out of date too. Stand up straight while you can.',
-    '——R',
+    'This is my last entry.',
+    'I stopped reporting all of them a while ago. Every night I leave one of them the old way. I pick the one that looks most worn out from standing the way we now say is right.',
+    'As far as I can tell, all they want is to be back in the halls, standing where people used to look up at them and believe in them. The office just happens to be on the way.',
+    "We built them wrong, and later we were ashamed of that and put them in the basement. But at the time they were the best we knew how to do, and I don't think that counts as lying.",
+    'I wrote the plaque myself. It says Night Guard, 20th-century restoration. Please put me in the prep lab, because it is quiet in there.',
+    'To whoever is reading this: what you know will go out of date as well. Stand up straight for as long as you can.',
+    'R.',
   ].join('\n\n'),
   ja: [
     'これが最後の記録だ。',
