@@ -1387,7 +1387,8 @@ section('security log');
     const chars = l.ja.replace(/\s/g, '').length;
     check(`log ${n}: not blank`, l.blank === false && l.en.length > 0 && l.ja.length > 0);
     // night 4 got four lines more for the new kinds (memo 22): up to 120 words / 300 characters
-    const maxWords = n === 4 ? 120 : 100;
+    // en rewritten as plain, whole sentences (memo 25): a little longer, up to 130 words on every night
+    const maxWords = 130;
     // ja rewritten as natural Japanese (memo 24): a little longer, up to 260 (night 4: 300)
     const maxChars = n === 4 ? 300 : 260;
     check(`log ${n}: 60-${maxWords} words (en)`, words >= 60 && words <= maxWords, String(words));
@@ -1402,6 +1403,15 @@ section('security log');
   const paraBad = [1, 2, 3, 4].filter((n) => logFor(n).en.split('\n').length !== logFor(n).ja.split('\n').length);
   check('log nights 1-4: as many lines (paragraphs) in ja as in en', paraBad.length === 0, paraBad.join());
   check('last entry: as many paragraphs in ja as in en', lastLog.en.split('\n\n').length === lastLog.ja.split('\n\n').length);
+  // memo 25: en reads like a note a person left (no long dashes, straight quotes, signed "R.")
+  const enTexts = [...logs.map((l) => l.en), lastLog.en];
+  const enBad = enTexts.filter((s) => /[—―–]/.test(s));
+  check('en log and last entry: no long dash (—, ――, ——)', enBad.length === 0, enBad.join(' | '));
+  const curly = enTexts.filter((s) => /[‘’“”]/.test(s));
+  check('en log and last entry: straight quotes only', curly.length === 0, curly.join(' | '));
+  check('en night 1 and the last entry signed "R."', logFor(1).en.split('\n').pop() === 'R.' && lastLog.en.split('\n\n').pop() === 'R.');
+  check('night 4 (en): scribbled, lower case, no full stop at a line end, no apostrophe', logFor(4).en.split('\n').every((l) => !l.endsWith('.') && l === l.toLowerCase() && !l.includes("'")));
+  check('en log as in memo 25 (night 1 first line, night 3 last line)', logFor(1).en.startsWith('To whoever has the night shift after me,\n') && logFor(3).en.endsWith("\nI left the light on down there. I can't tell you why I did that."));
   check('night 4 (ja): scribbled, no full stop at a line end', logFor(4).ja.split('\n').every((l) => !l.endsWith('。')));
   check('ja log as in memo 24 (night 1, first and last lines)', logFor(1).ja.startsWith('次に夜勤をやる人へ\n') && logFor(4).ja.endsWith('\nおれも、古くなるんだろうか'));
   for (const k of ['intro.log', 'intro.begin']) check(`log text ${k}`, k in dict.en && k in dict.ja);
@@ -2078,12 +2088,12 @@ section('pacing / clarity');
 {
   // the security log hints at what is new, in the guard's words
   const has = (n, en, ja) => logFor(n).en.includes(en) && logFor(n).ja.includes(ja);
-  check('log 2: the plaques line', has(2, "Don't trust the plaques either. Even the names go old.", '札も信用するな。ここでは名前まで古くなる。'));
+  check('log 2: the plaques line', has(2, "Don't trust the plaques either. The names go old as well.", '札も信用するな。ここでは名前まで古くなる。'));
   check(
     'log 3: the lights / facing line',
-    has(3, "A hall that goes dark is doing something it doesn't want seen. And remember which way they were facing.", '明かりが消えている部屋では、見られたくないことをしている。それと、展示がどっちを向いていたかも覚えておけ。'),
+    has(3, 'If a hall goes dark, something in it does not want to be watched. Also, remember which way each exhibit was facing.', '明かりが消えている部屋では、見られたくないことをしている。それと、展示がどっちを向いていたかも覚えておけ。'),
   );
-  check('log 1 unchanged on what gets old', logFor(1).en.includes('the exhibits get old') && logFor(1).ja.includes('ここの展示は、夜のあいだに「古く」なる。'));
+  check('log 1 unchanged on what gets old', logFor(1).en.includes('the exhibits go old') && logFor(1).ja.includes('ここの展示は、夜のあいだに「古く」なる。'));
 }
 {
   // countdown to dawn on the side panel (m:ss of real seconds left), the game clock only on the feed
@@ -2554,7 +2564,7 @@ section('new kinds');
   check('kind words of the new kinds in both languages', NEW_TYPES.every((k) => `type.${k}` in dict.en && `type.${k}` in dict.ja));
   // the security log of night 4: four lines before the first, the end as it was
   const add = {
-    en: ['check the plaque matches what stands over it', 'the hanging ones. check which way is up', 'look at the floor too', 'if someone is standing in a room report that too. it may be me. report it anyway', 'cant sleep in the day anymore'],
+    en: ['check the plaque matches what stands over it', 'with the hanging ones check which way is up', 'look at the floor too', 'if someone is standing in a room report that too. it may be me. report it anyway', 'i cant sleep in the day anymore'],
     ja: ['札と、その上に立っているやつが合っているか見ろ', '吊ってあるやつは、どっちが上かも見ろ', '床も見ろ', '部屋にだれか立っていたら、それも報告しろ。おれかもしれない。それでも報告しろ', '昼も眠れなくなった'],
   };
   for (const lang of ['en', 'ja']) {
@@ -2752,13 +2762,13 @@ section('ending closure');
 
   // the last entry, word for word
   const memoEn = [
-    'Last entry.',
-    'I stopped reporting all of them a while ago. Every night I let one stay. The one that looked most tired of standing the right way.',
-    "They don't want the office. They want the floor. To stand where they stood when people looked up at them and believed.",
-    'We built them wrong. Then we were ashamed, and we put them in the basement. But they were the best we knew. That is not the same as a lie.',
-    "I wrote the plaque myself. Night guard. Twentieth-century reconstruction. Put me in the prep lab. It's quiet there.",
-    'Whoever reads this: you will be out of date too. Stand up straight while you can.',
-    '——R',
+    'This is my last entry.',
+    'I stopped reporting all of them a while ago. Every night I leave one of them the old way. I pick the one that looks most worn out from standing the way we now say is right.',
+    'As far as I can tell, all they want is to be back in the halls, standing where people used to look up at them and believe in them. The office just happens to be on the way.',
+    "We built them wrong, and later we were ashamed of that and put them in the basement. But at the time they were the best we knew how to do, and I don't think that counts as lying.",
+    'I wrote the plaque myself. It says Night Guard, 20th-century restoration. Please put me in the prep lab, because it is quiet in there.',
+    'To whoever is reading this: what you know will go out of date as well. Stand up straight for as long as you can.',
+    'R.',
   ];
   const memoJa = [
     'これが最後の記録だ。',
