@@ -2415,15 +2415,16 @@ section('new kinds');
     const el = { dataset: { ex }, closest: (sel) => (sel.split(',').map((s) => s.trim()).includes(cls) ? el : null) };
     return el;
   };
-  check('a click on footprints / a figure picks it', PICK.includes('.mark') && pickedExhibit(fake('.mark', MARK.prints)).dataset.ex === MARK.prints && feedAction(pickedExhibit(fake('.mark', MARK.intruder))) === 'exhibit');
+  check('a click on footprints / a figure picks it', PICK.includes('.extra') && !/\.mark\b/.test(PICK) && pickedExhibit(fake('.extra', MARK.prints)).dataset.ex === MARK.prints && feedAction(pickedExhibit(fake('.extra', MARK.intruder))) === 'exhibit');
   for (const def of marks) {
     const room = roomOf(def.room);
     const night = quietNight(53);
     night.force(def.id);
     const html = feedScene(room, night).html;
-    const cls = def.effect.type === 'prints' ? 'mark prints' : 'mark intruder';
-    check(`${def.id}: drawn as its own element`, html.includes(`<div class="${cls}" data-ex="${def.exhibit}"`) && (html.match(/class="mark /g) || []).length === 1);
-    check(`${def.id}: not in the daytime record`, !feedScene(room, night, { archive: true }).html.includes('class="mark'));
+    const cls = def.effect.type === 'prints' ? 'extra prints' : 'extra intruder';
+    check(`${def.id}: drawn as its own element`, html.includes(`<div class="${cls}" data-ex="${def.exhibit}"`) && (html.match(/class="extra /g) || []).length === 1);
+    check(`${def.id}: not the title's .mark (20261118-museum-26)`, !/class="[^"]*\bmark\b/.test(html));
+    check(`${def.id}: not in the daytime record`, !feedScene(room, night, { archive: true }).html.includes('class="extra'));
     check(`${def.id}: the room report does not fix it`, night.report(def.room, null) === 'none' && night.engine.isActive(def.id));
     const n2 = quietNight(54);
     n2.force(def.id);
@@ -2453,8 +2454,32 @@ section('new kinds');
       check(`${def.id}: about 20 % of the feed tall`, Math.abs(hit.y1 - hit.y0 - 0.2 * FEED.h) < 1e-6 && FIGURE.h === 0.2);
     }
     const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
-    check('marks css: under every model, pressable, the figure faint (not black)', /\.mark \{ position: absolute; z-index: 1; cursor: pointer; \}/.test(css) && /\.mark\.intruder svg \{ fill: #030505; opacity: 0\.34;/.test(css) && /\.mark\.prints ellipse \{ fill: rgba\(150, 178, 166/.test(css));
-    check('marks: no animation (they never move)', !/\.mark[^{]*\{[^}]*animation/.test(css));
+    check('marks css: under every model, pressable, the figure faint (not black)', /\.extra \{ position: absolute; z-index: 1; cursor: pointer; \}/.test(css) && /\.extra\.intruder svg \{ fill: #030505; opacity: 0\.34;/.test(css) && /\.extra\.prints ellipse \{ fill: rgba\(150, 178, 166/.test(css));
+    check('marks: no animation (they never move)', !/\.extra[^{]*\{[^}]*animation/.test(css));
+    check('title ending marks: not placed absolutely (20261118-museum-26)', !/(^|\})\s*\.mark\s*\{[^}]*position/.test(css));
+  }
+  {
+    // 20261118-museum-26: no class defined bare twice (".name {" at the top level), so two features cannot
+    // take the same name by accident. Rules inside @media, html.touch ... and compound selectors are not counted.
+    const css = readFileSync(join(ROOT, 'style.css'), 'utf8').replace(/\/\*[\s\S]*?\*\//g, '');
+    const seen = new Map();
+    let depth = 0;
+    let sel = '';
+    for (const ch of css) {
+      if (ch === '{') {
+        const s = sel.trim();
+        if (depth === 0 && /^\.[\w-]+$/.test(s)) seen.set(s, (seen.get(s) || 0) + 1);
+        depth++;
+        sel = '';
+      } else if (ch === '}') {
+        depth--;
+        sel = '';
+      } else if (ch === ';' && depth === 0) {
+        sel = '';
+      } else sel += ch;
+    }
+    const twice = [...seen].filter(([, n]) => n > 1).map(([s, n]) => `${s} x${n}`);
+    check('style.css: no bare class rule defined twice', seen.size > 50 && twice.length === 0, twice.join(', '));
   }
   {
     // on no exhibit's clickable area, wall plaque or the plaque rail: every room, en / ja, PC / touch,
@@ -2836,6 +2861,11 @@ section('ending closure');
   check('title marks: nothing before any ending', endingMarksHtml([], false) === '');
   setLang('en');
   check('title marks (en)', endingMarksHtml(['restore', 'keep'], true).includes('As Currently Understood') && endingMarksHtml(['restore'], false).includes('???'));
+  {
+    // the ending marks keep their classes (20261118-museum-26: the footprints' class no longer clashes with them)
+    const classes = (h) => (h.match(/class="[^"]*"/g) || []).join(' ');
+    check('title marks: classes as before', classes(endingMarksHtml(['restore', 'keep'], true)) === 'class="progress endings" class="mark mark-restore" class="mark mark-keep" class="mark mark-true"' && classes(endingMarksHtml(['keep'], false)).includes('class="mark mark-unseen"'), classes(endingMarksHtml(['restore', 'keep'], true)));
+  }
   const mainSrc = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
   check('main.js: archive and title get the true ending', /lastLog: saved\.trueEnding \? lastLog : null/.test(mainSrc) && /trueEnding: !!saved\.trueEnding/.test(mainSrc));
   check('main.js: ?ending does not save', /function showDebugEnding[\s\S]*?\n}/.exec(mainSrc) && !/persist|onTrueEnding|saved\./.test(/function showDebugEnding[\s\S]*?\n}/.exec(mainSrc)[0]));

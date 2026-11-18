@@ -341,7 +341,7 @@ export function railHtml(items, m = art) {
 }
 
 // What a click on the feed reports: an exhibit, a plaque on the rail (= its exhibit), or footprints / a figure
-export const PICK = '.exhibit, .rail-plaque, .mark';
+export const PICK = '.exhibit, .rail-plaque, .extra';
 export function pickedExhibit(target) {
   const el = target && target.closest ? target.closest(PICK) : null;
   return el && el.dataset && el.dataset.ex ? el : null;
@@ -473,9 +473,9 @@ export function marksHtml(marks) {
         const prints = l.prints
           .map((p) => `<g transform="translate(${r1(p.x - hit.x0)} ${r1(p.y - hit.y0)}) rotate(${r1(l.angle)}) scale(${Math.round(p.scale * 100) / 100})">${PRINT_SHAPE}</g>`)
           .join('');
-        return `<div class="mark prints" data-ex="${id}" style="${box}"><svg viewBox="0 0 ${r1(w)} ${r1(h)}" aria-hidden="true">${prints}</svg></div>`;
+        return `<div class="extra prints" data-ex="${id}" style="${box}"><svg viewBox="0 0 ${r1(w)} ${r1(h)}" aria-hidden="true">${prints}</svg></div>`;
       }
-      return `<div class="mark intruder" data-ex="${id}" style="${box}"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">${FIGURE_SHAPE}</svg></div>`;
+      return `<div class="extra intruder" data-ex="${id}" style="${box}"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">${FIGURE_SHAPE}</svg></div>`;
     })
     .join('');
 }
