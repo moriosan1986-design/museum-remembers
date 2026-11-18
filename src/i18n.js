@@ -56,13 +56,14 @@ export const dict = {
     'card.of': '{i} / {n}',
 
     'hud.unknown': 'Matches no record: CAM {n}',
-    'finale.ask': 'No restoration of any era looks like this.',
-    'finale.restore': 'Restore the current look',
+    // finale.ask: three lines (\n). ending.restore / ending.keep: two lines (\n), the second comes a moment later.
+    'finale.ask': 'No match with the daytime record.\nNo match with any past reconstruction.\nNobody has published this shape yet.',
+    'finale.restore': "Put it back to today's theory",
     'finale.keep': 'Leave it as it is',
 
-    'ending.restore': 'The exhibits match current science. — For now.',
-    'ending.keep': 'The next morning, no one noticed. Ten years later, a paper came out.',
-    'ending.common': 'The right shape is always “for now.”',
+    'ending.restore': "The exhibit went back to today's theory.\nTen years later, a new paper came out. The animal in it looked like the one you saw that night.",
+    'ending.keep': 'The next morning, nobody noticed.\nTen years later, a new paper came out. The animal in it looked like the one you saw that night.',
+    'ending.common': 'The right shape is only ever right for now.',
     'ending.no': 'ENDING {n} / {total}',
     'ending.true': 'TRUE ENDING',
     'ending.true.name': 'Night Shift',
@@ -238,7 +239,7 @@ export const dict = {
     'title.night': '夜',
     'title.archive': 'アーカイブ（{n}/{total}）',
     'title.endings': '結末',
-    'ending.mark.restore': '現在の学説',
+    'ending.mark.restore': 'いまの学説',
     'ending.mark.keep': 'まだ名前のない姿',
     'ending.unseen': '？？？',
 
@@ -256,13 +257,13 @@ export const dict = {
     'card.of': '{i} / {n}',
 
     'hud.unknown': '記録にない姿：CAM {n}',
-    'finale.ask': 'どの時代の復元にもない姿だ。',
-    'finale.restore': '今の姿に戻す',
-    'finale.keep': 'そのままにする',
+    'finale.ask': '昼の記録と一致しません。\n過去のどの復元とも一致しません。\nまだ、だれも発表していない姿です。',
+    'finale.restore': 'いまの学説の姿に戻す',
+    'finale.keep': 'このままにしておく',
 
-    'ending.restore': '展示は現在の学説のとおりです。——今のところは。',
-    'ending.keep': '翌朝、だれも気づかなかった。10年後、論文が出た。',
-    'ending.common': '正しい姿は、いつも"今のところ"だ。',
+    'ending.restore': '展示は、いまの学説どおりの姿に戻った。\n10年後、新しい論文が出た。そこに描かれていたのは、あの夜の姿だった。',
+    'ending.keep': '翌朝、だれも気づかなかった。\n10年後、新しい論文が出た。そこに描かれていたのは、あの夜の姿だった。',
+    'ending.common': '正しい姿は、いつも「いまのところ」のものだ。',
     'ending.no': 'ENDING {n} / {total}',
     'ending.true': 'TRUE ENDING',
     'ending.true.name': '夜勤',

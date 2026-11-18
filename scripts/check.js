@@ -1388,12 +1388,22 @@ section('security log');
     check(`log ${n}: not blank`, l.blank === false && l.en.length > 0 && l.ja.length > 0);
     // night 4 got four lines more for the new kinds (memo 22): up to 120 words / 300 characters
     const maxWords = n === 4 ? 120 : 100;
-    const maxChars = n === 4 ? 300 : 250;
+    // ja rewritten as natural Japanese (memo 24): a little longer, up to 260 (night 4: 300)
+    const maxChars = n === 4 ? 300 : 260;
     check(`log ${n}: 60-${maxWords} words (en)`, words >= 60 && words <= maxWords, String(words));
     check(`log ${n}: 150-${maxChars} characters (ja)`, chars >= 150 && chars <= maxChars, String(chars));
   }
   const l5 = logFor(5);
   check('log 5: blank page', l5.blank === true && l5.en === '' && l5.ja === '');
+  // memo 24: natural Japanese (no "あれら", no dash, signed "R"), the same paragraphs as en
+  const jaTexts = [...logs.map((l) => l.ja), lastLog.ja];
+  check('ja log and last entry: no "あれら" and no "——"', jaTexts.every((s) => !s.includes('あれら') && !s.includes('——')), jaTexts.filter((s) => s.includes('あれら') || s.includes('——')).join(' | '));
+  check('ja night 1 and the last entry signed "R"', logFor(1).ja.split('\n').pop() === 'R' && lastLog.ja.split('\n\n').pop() === 'R');
+  const paraBad = [1, 2, 3, 4].filter((n) => logFor(n).en.split('\n').length !== logFor(n).ja.split('\n').length);
+  check('log nights 1-4: as many lines (paragraphs) in ja as in en', paraBad.length === 0, paraBad.join());
+  check('last entry: as many paragraphs in ja as in en', lastLog.en.split('\n\n').length === lastLog.ja.split('\n\n').length);
+  check('night 4 (ja): scribbled, no full stop at a line end', logFor(4).ja.split('\n').every((l) => !l.endsWith('。')));
+  check('ja log as in memo 24 (night 1, first and last lines)', logFor(1).ja.startsWith('次に夜勤をやる人へ\n') && logFor(4).ja.endsWith('\nおれも、古くなるんだろうか'));
   for (const k of ['intro.log', 'intro.begin']) check(`log text ${k}`, k in dict.en && k in dict.ja);
 }
 
@@ -1438,7 +1448,16 @@ section('finale');
   run(idle, 40, 'cretaceous');
   check('no choice by 6:00 -> left as it is', idle.state === 'cleared' && idle.choice === 'keep');
   for (const k of ['ending.common', 'credits.studio', 'credits.event', 'credits.ai']) check(`ending text ${k}`, k in dict.en && k in dict.ja);
-  check('ending lines as in the memo (ja)', dict.ja['ending.restore'] === '展示は現在の学説のとおりです。——今のところは。' && dict.ja['ending.keep'] === '翌朝、だれも気づかなかった。10年後、論文が出た。' && dict.ja['ending.common'] === '正しい姿は、いつも"今のところ"だ。');
+  // memo 24: what the unknown shape is (a theory nobody has published yet), and the endings in two sentences
+  const later = 'Ten years later, a new paper came out. The animal in it looked like the one you saw that night.';
+  const laterJa = '10年後、新しい論文が出た。そこに描かれていたのは、あの夜の姿だった。';
+  check('finale question as in memo 24 (en, 3 lines)', dict.en['finale.ask'] === 'No match with the daytime record.\nNo match with any past reconstruction.\nNobody has published this shape yet.');
+  check('finale question as in memo 24 (ja, 3 lines)', dict.ja['finale.ask'] === '昼の記録と一致しません。\n過去のどの復元とも一致しません。\nまだ、だれも発表していない姿です。');
+  check('finale.ask: 3 lines in en and ja', dict.en['finale.ask'].split('\n').length === 3 && dict.ja['finale.ask'].split('\n').length === 3);
+  check('finale choices as in memo 24', dict.en['finale.restore'] === "Put it back to today's theory" && dict.ja['finale.restore'] === 'いまの学説の姿に戻す' && dict.en['finale.keep'] === 'Leave it as it is' && dict.ja['finale.keep'] === 'このままにしておく');
+  check('ending lines as in memo 24 (en)', dict.en['ending.restore'] === `The exhibit went back to today's theory.\n${later}` && dict.en['ending.keep'] === `The next morning, nobody noticed.\n${later}` && dict.en['ending.common'] === 'The right shape is only ever right for now.');
+  check('ending lines as in memo 24 (ja)', dict.ja['ending.restore'] === `展示は、いまの学説どおりの姿に戻った。\n${laterJa}` && dict.ja['ending.keep'] === `翌朝、だれも気づかなかった。\n${laterJa}` && dict.ja['ending.common'] === '正しい姿は、いつも「いまのところ」のものだ。');
+  check('ending lines: two sentences each (en, ja)', ['en', 'ja'].every((l) => ['ending.restore', 'ending.keep'].every((k) => dict[l][k].split('\n').length === 2)));
   check('credits: Rakko & Manabu / ラッコとまなぶ / GitHub Game Off 2026', dict.en['credits.studio'] === 'Rakko & Manabu' && dict.ja['credits.studio'] === 'ラッコとまなぶ' &&/GitHub Game Off 2026/.test(dict.en['credits.event']) && /GitHub Game Off 2026/.test(dict.ja['credits.event']));
   // the guard plaque: a fixed thing, not an anomaly
   const g = makeNight(2, { ...n5, spawnMin: 1e6, spawnMax: 1e6 });
@@ -2059,12 +2078,12 @@ section('pacing / clarity');
 {
   // the security log hints at what is new, in the guard's words
   const has = (n, en, ja) => logFor(n).en.includes(en) && logFor(n).ja.includes(ja);
-  check('log 2: the plaques line', has(2, "Don't trust the plaques either. Even the names go old.", '札も信用するな。あれは名前まで古くなる。'));
+  check('log 2: the plaques line', has(2, "Don't trust the plaques either. Even the names go old.", '札も信用するな。ここでは名前まで古くなる。'));
   check(
     'log 3: the lights / facing line',
-    has(3, "A hall that goes dark is doing something it doesn't want seen. And remember which way they were facing.", '明かりが落ちた部屋は、見られたくないことをしている。それと、どっちを向いていたか、覚えておけ。'),
+    has(3, "A hall that goes dark is doing something it doesn't want seen. And remember which way they were facing.", '明かりが消えている部屋では、見られたくないことをしている。それと、展示がどっちを向いていたかも覚えておけ。'),
   );
-  check('log 1 unchanged on what gets old', logFor(1).en.includes('the exhibits get old') && logFor(1).ja.includes('展示は"古く"なる'));
+  check('log 1 unchanged on what gets old', logFor(1).en.includes('the exhibits get old') && logFor(1).ja.includes('ここの展示は、夜のあいだに「古く」なる。'));
 }
 {
   // countdown to dawn on the side panel (m:ss of real seconds left), the game clock only on the feed
@@ -2536,11 +2555,11 @@ section('new kinds');
   // the security log of night 4: four lines before the first, the end as it was
   const add = {
     en: ['check the plaque matches what stands over it', 'the hanging ones. check which way is up', 'look at the floor too', 'if someone is standing in a room report that too. it may be me. report it anyway', 'cant sleep in the day anymore'],
-    ja: ['札と、その上に立っているやつが合っているか見ろ', '吊ってあるやつは、どっちが上かも見ろ', '床も見ろ', '部屋にだれか立っていたら、それも報告しろ。おれかもしれない。それでも報告しろ', '昼も、もう眠れない'],
+    ja: ['札と、その上に立っているやつが合っているか見ろ', '吊ってあるやつは、どっちが上かも見ろ', '床も見ろ', '部屋にだれか立っていたら、それも報告しろ。おれかもしれない。それでも報告しろ', '昼も眠れなくなった'],
   };
   for (const lang of ['en', 'ja']) {
     const ls = logFor(4)[lang].split('\n');
-    check(`log 4 (${lang}): the four new lines first, then the page as it was`, ls.slice(0, 5).join('|') === add[lang].join('|') && ls[ls.length - 1] === { en: 'will i', ja: 'おれも' }[lang] && ls.length === 10, ls.slice(0, 5).join('|'));
+    check(`log 4 (${lang}): the four new lines first, then the page as it was`, ls.slice(0, 5).join('|') === add[lang].join('|') && ls[ls.length - 1] === { en: 'will i', ja: 'おれも、古くなるんだろうか' }[lang] && ls.length === 10, ls.slice(0, 5).join('|'));
   }
   check('log 5 still blank', logFor(5).blank === true && logFor(5).en === '');
 }
@@ -2574,10 +2593,12 @@ section('ending closure');
       check(`${lang} ${label}: ENDING ${no} / 2`, night.state === 'cleared' && !!name && name.html.includes(`ENDING ${no} / 2`) && endingNo(night.choice) === `ENDING ${no} / 2`, name && name.html);
       check(`${lang} ${label}: the ending's name`, name.html.includes(dict[lang][`ending.mark.${no === 1 ? 'restore' : 'keep'}`]));
       check(`${lang} ${label}: line -> shared line -> name -> duty record -> credits`, parts.map((p) => p.id).join() === 'line,common,name,duty,credits', parts.map((p) => p.id).join());
-      check(`${lang} ${label}: the ending lines are unchanged`, parts[0].html.includes(dict[lang][no === 1 ? 'ending.restore' : 'ending.keep'].replace(/"/g, '&quot;').replace(/'/g, '&#39;')) && parts[1].html.includes(dict[lang]['ending.common'].replace(/"/g, '&quot;')));
+      const escq = (s) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+      const [s1, s2] = dict[lang][no === 1 ? 'ending.restore' : 'ending.keep'].split('\n');
+      check(`${lang} ${label}: the ending line in two sentences, the second one later`, parts[0].html.includes(`<p>${escq(s1)}</p><p class="end-later">${escq(s2)}</p>`) && parts[0].later === true && parts[1].html.includes(escq(dict[lang]['ending.common'])), parts[0].html);
     }
   }
-  check('ending names as in the memo', dict.ja['ending.mark.restore'] === '現在の学説' && dict.en['ending.mark.restore'] === 'As Currently Understood' && dict.ja['ending.mark.keep'] === 'まだ名前のない姿' && dict.en['ending.mark.keep'] === 'Not Yet Named');
+  check('ending names as in the memo', dict.ja['ending.mark.restore'] === 'いまの学説' && dict.en['ending.mark.restore'] === 'As Currently Understood' && dict.ja['ending.mark.keep'] === 'まだ名前のない姿' && dict.en['ending.mark.keep'] === 'Not Yet Named');
   check('TRUE ENDING / Night Shift', dict.en['ending.true'] === 'TRUE ENDING' && dict.ja['ending.true'] === 'TRUE ENDING' && dict.en['ending.true.name'] === 'Night Shift' && dict.ja['ending.true.name'] === '夜勤');
 
   // the duty record follows what was played: one night as a headless run
@@ -2740,13 +2761,13 @@ section('ending closure');
     '——R',
   ];
   const memoJa = [
-    '最後の記録。',
-    '全部を報告するのは、だいぶ前にやめた。毎晩ひとつだけ、そのままにしておく。正しい姿で立っているのに、いちばん疲れて見えるやつを。',
-    'あれらが来たいのは警備室じゃない。展示室だ。見上げられて、信じられていた、あの場所に立ちたいだけだ。',
-    'おれたちはあれらをまちがって作った。それから恥ずかしくなって、地下にしまった。でも、あれはあのときの精いっぱいだった。うそとはちがう。',
-    '札は自分で書いた。夜間警備員、20世紀の復元。置き場所は標本準備室にしてくれ。あそこは静かだ。',
-    'これを読んでいるだれかへ。あんたもいつか古くなる。立っていられるうちは、まっすぐ立っていろ。',
-    '——R',
+    'これが最後の記録だ。',
+    'ぜんぶ報告するのは、だいぶ前にやめた。毎晩ひとつだけ、古い姿のままにしておく。正しい姿で立たされているのが、いちばんつらそうに見えるやつを。',
+    'あいつらが行きたいのは警備室じゃない。展示室だ。みんなに見上げられて、本物だと信じてもらえていた、あの場所にもう一度立ちたいだけだ。',
+    'あいつらをまちがった姿で作ったのは、おれたちだ。あとで恥ずかしくなって、地下に押しこんだ。でも、あのときはあれが精いっぱいだった。うそをついたわけじゃない。',
+    '札は自分で書いた。「夜間警備員　20世紀の復元」。置き場所は標本準備室にしてほしい。あそこは静かだから。',
+    'これを読んでいるあんたへ。あんたの知っていることも、いつか古くなる。立っていられるうちは、まっすぐ立っていてくれ。',
+    'R',
   ];
   check('last entry (en) word for word', lastLog.en.split('\n\n').join('|') === memoEn.join('|'), lastLog.en);
   check('last entry (ja) word for word', lastLog.ja.split('\n\n').join('|') === memoJa.join('|'), lastLog.ja);
@@ -2777,17 +2798,21 @@ section('ending closure');
       },
     });
     shown.push(box.innerHTML);
+    let presses = 0;
     for (let i = 0; i < 20 && !done; i++) {
       r.next();
-      if (!done) shown.push(box.innerHTML);
+      presses++;
+      // a press on the ending line before its second sentence only shows that sentence (same part)
+      if (!done && box.innerHTML !== shown[shown.length - 1]) shown.push(box.innerHTML);
     }
     r.cancel();
-    return { s, done, seenAt, shown };
+    return { s, done, seenAt, shown, presses };
   };
   setLang('ja');
   const p10 = playThrough(arch(ALL));
   check(`${ALL}/${ALL} played through: ends once`, p10.done === 1 && p10.shown.length === 8, String(p10.shown.length));
-  check(`${ALL}/${ALL}: remembered when the last entry shows`, p10.s.trueEnding === true && p10.seenAt === 5 &&p10.shown[5].includes('最後の記録。'), String(p10.seenAt));
+  check(`${ALL}/${ALL}: the first press shows the second sentence, then on part by part`, p10.presses === 9, String(p10.presses));
+  check(`${ALL}/${ALL}: remembered when the last entry shows`, p10.s.trueEnding === true && p10.seenAt === 5 &&p10.shown[5].includes('これが最後の記録だ。'), String(p10.seenAt));
   check('after it: R の最後の記録 at the end of the archive', /R の最後の記録<\/span><\/button>$/.test(archiveListHtml(cards, p10.s.cards, p10.s.trueEnding ? lastLog : null)));
   check('after it: TRUE ENDING on the title', endingMarksHtml(p10.s.endings, p10.s.trueEnding).includes('TRUE ENDING'));
   const p9 = playThrough(arch(10));
@@ -3111,10 +3136,19 @@ const pcScreensText = () => {
   setLang(langWas);
   return s;
 };
-const PC_SCREENS_PRINT = '40c15cdf'; // taken before the touch title / pause were laid out in rows of two
+// taken before the touch title / pause were laid out in rows of two ('40c15cdf'); memo 24 renamed the ja ending
+// 「現在の学説」 -> 「いまの学説」 (on the title's endings line). With the old name the print is '40c15cdf' again.
+const PC_SCREENS_PRINT = '1a75ecf7';
 {
   setTouchText(false);
   setTouchLayout(false);
+  {
+    const now = dict.ja['ending.mark.restore'];
+    dict.ja['ending.mark.restore'] = '現在の学説';
+    const old = fingerprint(pcScreensText());
+    dict.ja['ending.mark.restore'] = now;
+    check('PC title / pause: only the ja ending name changed since before', old === '40c15cdf', old);
+  }
   check('PC (no touch): title and pause markup exactly as before', fingerprint(pcScreensText()) === PC_SCREENS_PRINT, fingerprint(pcScreensText()));
 }
 // A tiny tree of the markup: { tag, cls, kids, text }
@@ -3346,8 +3380,9 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
     if (!(duty <= H)) dbad.push(`${lang} duty ${duty}`);
     const clear = 24 * 2 + 60 * 1.3 + 24 * 1.3 + 26 + 3 * 24 * 1.7 + 84 + 4 * 16;
     if (!(clear <= H)) dbad.push(`${lang} clear ${clear}`);
+    // linesIn counts each \n line: the ending line's two sentences (+ 18 px between them)
     const longest = Math.max(...['ending.restore', 'ending.keep', 'ending.common', 'ending.onemore'].map((k) => linesIn(t(k), 30, 960)));
-    const line = 56 * 1.3 + 24 + longest * 30 * 1.6;
+    const line = 56 * 1.3 + 24 + longest * 30 * 1.6 + 18;
     if (!(line <= H)) dbad.push(`${lang} ending line ${line}`);
   }
   check(`touch duty record, result and ending lines fit in ${H} px (estimated)`, dbad.length === 0, dbad.join(' | '));
@@ -3355,6 +3390,50 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
   setTouchText(false);
   setTouchLayout(false);
   check('touch off again: PC title and pause markup as before', fingerprint(pcScreensText()) === PC_SCREENS_PRINT);
+}
+
+// ---------- memo 24: the finale popup (3 lines + 2 buttons) and the longer ja texts fit ----------
+section('finale popup / log fit');
+{
+  const H = TOUCH.screenH;
+  // the popup's sizes, from style.css (PC and html.touch)
+  check(
+    'popup CSS: the question keeps its line breaks, the finale popup is never squeezed',
+    /white-space:\s*pre-line/.test(rule15('.popup-q')) && /width:\s*max-content/.test(rule15('.popup.choice')) &&
+      /classList\.toggle\('choice', choice\)/.test(readFileSync(join(ROOT, 'src/camera.js'), 'utf8')),
+  );
+  const PC = { padY: 10, padX: 12, q: num15('.popup-q', 'font-size'), lh: num15('.popup-q', 'line-height'), qBelow: num15('.popup-q', 'margin-bottom'), font: 16, btnPad: 14, btnH: 16 * 1.3 + 8 * 2 + 2, gap: num15('.popup-btns', 'gap'), minW: 0 };
+  const TC = { padY: 14, padX: 16, q: num15('html.touch .popup-q', 'font-size'), lh: PC.lh, qBelow: num15('html.touch .popup-q', 'margin-bottom'), font: 22, btnPad: 22, btnH: TOUCH.minPress + 2, gap: num15('html.touch .popup-btns', 'gap'), minW: num15('html.touch .popup .btn', 'min-width') };
+  check('popup CSS: sizes as estimated', /padding:\s*10px 12px/.test(rule15('.popup')) && /padding:\s*14px 16px/.test(rule15('html.touch .popup')) && /padding:\s*8px 14px/.test(rule15('.btn.small')) && num15('.btn.small', 'font-size') === PC.font && num15('html.touch .btn.small', 'font-size') === TC.font && /padding:\s*10px 22px/.test(rule15('html.touch .btn.small')) && PC.lh === 1.4);
+  const pbad = [];
+  for (const [mode, P] of [['PC', PC], ['touch', TC]]) {
+    for (const lang of ['en', 'ja']) {
+      const q = dict[lang]['finale.ask'].split('\n');
+      const btns = ['finale.restore', 'finale.keep'].map((k) => Math.max(P.minW, est(dict[lang][k], P.font) + P.btnPad * 2 + 2));
+      const w = Math.max(...q.map((l) => est(l, P.q)), btns[0] + btns[1] + P.gap) + P.padX * 2 + 2;
+      const h = q.length * P.q * P.lh + P.qBelow + P.btnH + P.padY * 2 + 2;
+      // placePopup: 8 px kept at each side, 18 px above (it opens 10 px over the point)
+      if (!(w <= FEED.w - 16 && h + 18 <= FEED.h)) pbad.push(`${mode} ${lang}: ${Math.round(w)} x ${Math.round(h)}`);
+    }
+  }
+  check(`finale popup: 3 lines + 2 buttons inside the ${FEED.w} x ${FEED.h} feed (PC + touch, en + ja, estimated)`, pbad.length === 0, pbad.join(' | '));
+
+  // PC: the security log and R's last entry fit in 720 px (style.css .log-page / .log-text / .last-log)
+  const lbad = [];
+  const page = { w: num15('.log-page', 'width'), padY: 24 + 30, padX: 36 * 2, head: 13 * 1.3 + num15('.log-head', 'margin-bottom'), font: num15('.log-text', 'font-size'), lh: num15('.log-text', 'line-height') };
+  const last = { w: num15('.log-page.last-log', 'width'), padY: 20 + 24, padX: 40 * 2, font: num15('.log-page.last-log .log-text', 'font-size'), lh: num15('.log-page.last-log .log-text', 'line-height') };
+  check('PC CSS: log page as estimated', page.w === 760 && /padding:\s*24px 36px 30px/.test(rule15('.log-page')) && last.w === 840 && /padding:\s*20px 40px 24px/.test(rule15('.log-page.last-log')) && page.lh > 1 && last.lh > 1);
+  for (const lang of ['en', 'ja']) {
+    for (const l of logs.filter((x) => !x.blank)) {
+      const text = page.padY + page.head + linesIn(l[lang], page.font, page.w - page.padX) * page.font * page.lh;
+      // NIGHT n (44 px), two gaps of 18 px, Begin (a button about 50 px), 24 px around
+      const total = 24 * 2 + 44 * 1.3 + 18 * 2 + Math.max(300, text) + 50;
+      if (!(total <= H)) lbad.push(`${lang} night ${l.night}: ${Math.round(total)}px`);
+    }
+    const lastH = last.padY + page.head + linesIn(lastLog[lang], last.font, last.w - last.padX) * last.font * last.lh;
+    if (!(lastH <= H - 2 * 50)) lbad.push(`${lang} last entry: ${Math.round(lastH)}px`);
+  }
+  check(`PC security log and R's last entry fit in ${H} px (estimated, en + ja)`, lbad.length === 0, lbad.join(' | '));
 }
 
 // ---------- license ----------

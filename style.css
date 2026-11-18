@@ -332,7 +332,9 @@ button { font: inherit; color: inherit; }
   text-align: center;
   cursor: default;
 }
-.popup-q { font-size: 16px; margin-bottom: 8px; }
+.popup-q { font-size: 16px; line-height: 1.4; margin-bottom: 8px; white-space: pre-line; }
+/* night 5 finale: three lines + two buttons, never squeezed by the edge of the feed (placePopup keeps it whole) */
+.popup.choice { width: max-content; }
 .popup-btns { display: flex; gap: 8px; justify-content: center; }
 
 .toast {
@@ -695,6 +697,10 @@ button { font: inherit; color: inherit; }
 .ending-part { max-width: 960px; text-align: center; opacity: 0; transition: opacity var(--fade, 900ms) ease-in; }
 .ending-part.in { opacity: 1; }
 .ending-part p { margin: 0; font-size: 30px; line-height: 1.6; color: #dcefe8; }
+/* the ending line's second sentence: comes ENDING_TIMING.later ms after the first (at once with reduced motion) */
+.ending-part p.end-later { margin-top: 18px; opacity: 1; transition: opacity var(--fade, 900ms) ease-in; }
+.ending-part.wait p.end-later { opacity: 0; }
+@media (prefers-reduced-motion: reduce) { .ending-part.wait p.end-later { opacity: 1; } }
 .end-clock { font-family: ui-monospace, Consolas, monospace; font-size: 56px; color: #8fb0a7; margin-bottom: 24px; }
 .end-credits { display: flex; flex-direction: column; gap: 14px; align-items: center; }
 .credit-big { font-size: 44px; letter-spacing: 0.08em; color: #dcefe8; }

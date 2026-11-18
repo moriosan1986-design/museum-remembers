@@ -366,7 +366,8 @@ export function renderArchive(el, { cards, opened, lastLog = null, onClose }) {
 
 // Timings of the ending (real milliseconds): each part stays this long unless clicked on.
 // 0: the part waits for a click (the duty record and R's last entry are read, not timed).
-export const ENDING_TIMING = { first: 5000, common: 5000, name: 5000, duty: 0, onemore: 4500, lastLog: 0, trueName: 6000, credits: 7000, fade: 900 };
+// later: the ending line's second sentence comes this long after the first (first: counted from then).
+export const ENDING_TIMING = { later: 1500, first: 6000, common: 5000, name: 5000, duty: 0, onemore: 4500, lastLog: 0, trueName: 6000, credits: 7000, fade: 900 };
 
 // "ENDING 1 / 2" (restore) or "ENDING 2 / 2" (keep, also when dawn came without a choice)
 export function endingNo(choice) {
@@ -398,6 +399,18 @@ export function dutyHtml(totals, archive, { foundPlaque = false } = {}) {
   );
 }
 
+// The line under 06:00 for the choice: two sentences (the i18n text split at \n), the second one shown a moment
+// later (renderEnding, class end-later)
+export function endingLineHtml(choice) {
+  const [first, ...rest] = t(choice === 'restore' ? 'ending.restore' : 'ending.keep').split('\n');
+  return `<p>${esc(first)}</p>` + (rest.length ? `<p class="end-later">${esc(rest.join(' '))}</p>` : '');
+}
+
+// Reduced motion: the two sentences together
+function reducedMotion() {
+  return typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+}
+
 // The parts of the ending, in order: 6:00 + the line for the choice -> the shared line -> the ending's name
 // -> the duty record -> (archive complete: "one more page" -> R's last entry -> TRUE ENDING) -> credits.
 // opts: { totals, archive: { n, total }, lastLog: { en, ja } | null, foundPlaque }. lastLog is only used with the
@@ -407,7 +420,7 @@ export function endingParts(choice, { totals, archive, lastLog = null, foundPlaq
   const T = ENDING_TIMING;
   const arch = archive || { n: 0, total: 0 };
   const parts = [
-    { id: 'line', cls: 'end-line', html: `<div class="end-clock">06:00</div><p>${esc(t(choice === 'restore' ? 'ending.restore' : 'ending.keep'))}</p>`, ms: T.first },
+    { id: 'line', cls: 'end-line', html: `<div class="end-clock">06:00</div>${endingLineHtml(choice)}`, ms: T.first, later: true },
     { id: 'common', cls: 'end-line', html: `<p>${esc(t('ending.common'))}</p>`, ms: T.common },
     {
       id: 'name',
@@ -446,6 +459,15 @@ export function renderEnding(el, choice, onDone, opts = {}) {
   let i = -1;
   let timer = 0;
   let done = false;
+  let waiting = false; // the part's second sentence is not shown yet (a click shows it first)
+  // the second sentence in: then the part stays its time
+  const reveal = () => {
+    clearTimeout(timer);
+    waiting = false;
+    box.classList.remove('wait');
+    const p = parts[i];
+    if (p.ms > 0) timer = setTimeout(show, p.ms);
+  };
   const show = () => {
     clearTimeout(timer);
     i++;
@@ -460,7 +482,11 @@ export function renderEnding(el, choice, onDone, opts = {}) {
     box.classList.remove('in');
     void box.offsetWidth; // restart the fade
     box.classList.add('in');
-    if (p.ms > 0) timer = setTimeout(show, p.ms);
+    if (p.later && !reducedMotion()) {
+      waiting = true;
+      box.classList.add('wait');
+      timer = setTimeout(reveal, T.later);
+    } else if (p.ms > 0) timer = setTimeout(show, p.ms);
     if (p.id === 'lastLog' && opts.onTrueEnding) opts.onTrueEnding();
   };
   const finish = () => {
@@ -471,7 +497,9 @@ export function renderEnding(el, choice, onDone, opts = {}) {
     onDone();
   };
   const next = () => {
-    if (!done) show();
+    if (done) return;
+    if (waiting) reveal();
+    else show();
   };
   el.addEventListener('click', next);
   show();
