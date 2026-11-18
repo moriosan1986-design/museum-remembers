@@ -4,14 +4,14 @@ import { rooms } from '../data/rooms.js';
 import { anomalies, anomalyById } from '../data/anomalies.js';
 import { NIGHT_SECONDS, LAST_NIGHT, nightConfig } from '../data/nights.js';
 import { cards, cardById } from '../data/archive.js';
-import { logFor, lastLog } from '../data/logs.js';
+import { logs, logFor, lastLog } from '../data/logs.js';
 import { t, setLang, getLang, detectLang, setTouchText } from './i18n.js';
 import * as storage from './storage.js';
 import { parseParams, touchMode, portraitBlocked, pauseForPortrait } from './params.js';
 import { randomSeed } from './rng.js';
 import { Night } from './night.js';
 import { Monitor, explainKey, setTouchLayout } from './camera.js';
-import { renderTitle, renderIntro, renderResult, renderPause, renderArchive, renderEnding, cardLine, playFail, FAIL_TIMING } from './screens.js';
+import { renderTitle, renderIntro, renderResult, renderPause, renderArchive, logEntries, renderEnding, cardLine, playFail, FAIL_TIMING } from './screens.js';
 import { peekArtHtml } from './threat-art.js';
 import * as audio from './audio.js';
 
@@ -187,7 +187,12 @@ function stopEnding() {
 
 function goArchive() {
   show('archive');
-  renderArchive(screens.archive, { cards, opened: saved.cards, lastLog: saved.trueEnding ? lastLog : null, onClose: () => goTitle() });
+  renderArchive(screens.archive, {
+    cards,
+    opened: saved.cards,
+    logs: logEntries(logs, lastLog, { readable: (n) => storage.logReadable(saved, n), trueEnding: saved.trueEnding === true }),
+    onClose: () => goTitle(),
+  });
 }
 
 function goTitle() {
@@ -250,6 +255,8 @@ function startNight(n) {
   audio.resetScene();
   audio.startAmbience();
   game.nightNo = n;
+  // the night's log page is shown now: from here on the archive can show it again
+  if (logFor(n) && storage.addUnique(saved, 'logsRead', n)) persist();
   show('intro');
   game.skipIntro = renderIntro(
     screens.intro,
