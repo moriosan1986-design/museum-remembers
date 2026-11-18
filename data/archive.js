@@ -3,6 +3,8 @@
 // Fields
 //   id         : the theory anomaly id
 //   exhibitKey : i18n key of the exhibit name
+//   tag        : { en, ja } the theory in one word, to tell apart cards of the same exhibit
+//                (archive list and card head; 20261118-museum-20-archive-list-fit)
 //   en / ja    : { old, when, why }
 //     old  : the old look, in one line ("was thought to ...")
 //     when : when and who
@@ -16,6 +18,7 @@ export const cards = [
   {
     id: 'trex-upright',
     exhibitKey: 'ex.trex',
+    tag: { en: 'Upright', ja: '直立' },
     en: {
       old: 'Thought to stand upright, dragging its tail on the ground.',
       when: 'Named by Osborn in 1905. In 1915 the American Museum of Natural History mounted an upright skeleton, and that pose stayed the standard for a long time.',
@@ -30,6 +33,7 @@ export const cards = [
   {
     id: 'iguanodon-horn',
     exhibitKey: 'ex.iguanodon',
+    tag: { en: 'Nose horn', ja: '鼻の角' },
     en: {
       old: 'Thought to be a four-legged lizard with a horn on its nose.',
       when: 'Named by Mantell in 1825. The life-size statue at the Crystal Palace in London, in 1854, wore a nose horn too.',
@@ -44,6 +48,7 @@ export const cards = [
   {
     id: 'raptor-scaly',
     exhibitKey: 'ex.velociraptor',
+    tag: { en: 'Scaly', ja: 'うろこ' },
     en: {
       old: 'Thought to have bare, scaly skin, like a lizard.',
       when: 'After Osborn named it in 1924, it was drawn with scales for a long time.',
@@ -58,6 +63,7 @@ export const cards = [
   {
     id: 'bronto-label',
     exhibitKey: 'ex.apatosaurus',
+    tag: { en: '“Brontosaurus”', ja: 'ブロントサウルス' },
     en: {
       old: 'Its plaque read “Brontosaurus.”',
       when: 'Named by Marsh in 1879. In 1903 Riggs pointed out that it belonged with Apatosaurus, but the name lived on in museums and books.',
@@ -72,6 +78,7 @@ export const cards = [
   {
     id: 'elasmo-head',
     exhibitKey: 'ex.elasmosaurus',
+    tag: { en: 'Head on the tail', ja: '尾に頭' },
     en: {
       old: 'Thought to have its head at the end of its tail.',
       when: 'Restored by Cope in 1868 (published the following year).',
@@ -86,6 +93,7 @@ export const cards = [
   {
     id: 'diplo-sprawl',
     exhibitKey: 'ex.diplodocus',
+    tag: { en: 'Sprawling legs', ja: 'がに股' },
     en: {
       old: 'Thought to sprawl with its legs out to the sides, dragging its belly.',
       when: 'In 1908–1909, Hay and Tornier argued for a lizard-like posture.',
@@ -100,6 +108,7 @@ export const cards = [
   {
     id: 'brachio-swamp',
     exhibitKey: 'ex.brachiosaurus',
+    tag: { en: 'In the swamp', ja: '沼の中' },
     en: {
       old: 'Thought to stand in swamps up to its neck, breathing with only its head above water.',
       when: 'Until the mid-20th century, giant sauropods were thought too heavy to live anywhere but in water.',
@@ -114,6 +123,7 @@ export const cards = [
   {
     id: 'stego-flat',
     exhibitKey: 'ex.stegosaurus',
+    tag: { en: 'Flat plates', ja: '寝た板' },
     en: {
       old: 'Thought to have its plates lying flat, covering the body like a shell.',
       when: 'Named by Marsh in 1877. The name means “roof lizard”: the plates were pictured like overlapping roof tiles.',
@@ -128,6 +138,7 @@ export const cards = [
   {
     id: 'spino-upright',
     exhibitKey: 'ex.spinosaurus',
+    tag: { en: 'Upright', ja: '直立' },
     en: {
       old: 'Thought to stand upright and walk on land on two legs.',
       when: 'Described by Stromer in 1915. The specimen was lost in an air raid in 1944, and for a long time the gaps were filled in by guesswork.',
@@ -142,6 +153,7 @@ export const cards = [
   {
     id: 'ovi-label',
     exhibitKey: 'ex.oviraptor',
+    tag: { en: 'Egg thief', ja: '卵どろぼう' },
     en: {
       old: 'Its plaque read “Egg Thief.”',
       when: 'Named by Osborn in 1924. It was found on top of a nest of eggs, so it was thought to have been stealing another dinosaur’s eggs.',
@@ -156,6 +168,7 @@ export const cards = [
   {
     id: 'iguanodon-kangaroo',
     exhibitKey: 'ex.iguanodon',
+    tag: { en: 'Kangaroo stance', ja: 'カンガルー立ち' },
     en: {
       old: 'Thought to stand up like a kangaroo, resting its tail on the ground like a third leg.',
       when: 'In 1878 many complete skeletons were found in the Bernissart coal mine in Belgium. In 1882–1883 they were mounted under Dollo, with the cassowary and the kangaroo as models.',
@@ -170,6 +183,7 @@ export const cards = [
   {
     id: 'apato-skull',
     exhibitKey: 'ex.apatosaurus',
+    tag: { en: 'Wrong head', ja: 'ちがう頭' },
     en: {
       old: 'Thought to have a short, boxy head that did not fit its body.',
       when: 'No skeleton had been found with its skull, so in 1883 Marsh restored it with a skull found elsewhere. The Carnegie Museum showed it headless in 1915, then from the 1930s until 1979 with the head of another dinosaur (Camarasaurus).',
@@ -184,6 +198,7 @@ export const cards = [
   {
     id: 'mosa-fringe',
     exhibitKey: 'ex.mosasaurus',
+    tag: { en: 'Frill', ja: '背のひだ' },
     en: {
       old: 'Thought to have a frill along its back and a thin, eel-like tail with no fin.',
       when: 'In 1898 Williston took a row of rings in a well-kept fossil for a frill along the back. Knight’s paintings spread the idea, and it stayed in books for a long time.',
@@ -198,6 +213,7 @@ export const cards = [
   {
     id: 'plateo-sprawl',
     exhibitKey: 'ex.plateosaurus',
+    tag: { en: 'Sprawling legs', ja: 'がに股' },
     en: {
       old: 'Thought to crawl on all fours like a lizard.',
       when: 'In 1913–1914 Jaekel restored it crawling on four sprawled legs, like a lizard. Von Huene argued in 1926 that it walked on two legs, but four-legged restorations went on being drawn for a long time.',
@@ -212,6 +228,7 @@ export const cards = [
   {
     id: 'coelo-cannibal',
     exhibitKey: 'ex.coelophysis',
+    tag: { en: 'Cannibal', ja: '共食い' },
     en: {
       old: 'Its plaque read “The cannibal dinosaur.”',
       when: 'In 1947 Colbert and his team found a great many skeletons at Ghost Ranch, New Mexico. They took small bones in the belly area for young Coelophysis, and saw them as proof of cannibalism.',
@@ -232,4 +249,9 @@ export function cardById(id) {
 // Card text in a language (falls back to English)
 export function cardText(card, lang) {
   return (card && (card[lang] || card.en)) || null;
+}
+
+// The card's one-word tag in a language (falls back to English, '' without a tag)
+export function cardTag(card, lang) {
+  return (card && card.tag && (card.tag[lang] || card.tag.en)) || '';
 }
