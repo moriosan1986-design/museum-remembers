@@ -180,6 +180,19 @@ button { font: inherit; color: inherit; }
 .figure.gone .hit { visibility: visible; } /* a missing exhibit can still be reported where it stood */
 /* left its pedestal: an empty stand where the drawn one was */
 .exhibit.art-ex .pedestal { width: 54%; height: auto; aspect-ratio: 54 / 7; margin: -7% 0 0 10%; }
+/* ... or, when listed, the empty plinth picture over the box where its picture has the pedestal drawn
+   (src/camera.js plinthHtml, data/rooms.js plinth). Inside the figure: same square, same camera look and --shade */
+.figure .plinth { position: absolute; inset: 0; visibility: visible; pointer-events: none; }
+.figure .plinth .art { position: absolute; } /* left / top / width / height inline (stretched over the box) */
+.figure .plinth-lit {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: radial-gradient(ellipse var(--spot-size) at var(--spot-at), #000 35%, transparent 100%);
+  mask-image: radial-gradient(ellipse var(--spot-size) at var(--spot-at), #000 35%, transparent 100%);
+}
+.figure .plinth-lit .art { filter: saturate(var(--art-saturate)) var(--art-tone) brightness(calc(var(--art-lit) * var(--shade, 1))); }
+.figure .plinth-hit { position: absolute; } /* the plinth's own box takes clicks */
+.exhibit.art-ex .plinth-hit { pointer-events: auto; }
 .exhibit.hang.art-ex::before { display: none; } /* the rods are in the picture */
 .figure .art.blackened { filter: brightness(0); }
 .spot {

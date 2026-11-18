@@ -3,7 +3,7 @@
 import { t, dict, getLang } from './i18n.js';
 import { anomalies, oldVariant, reportedBy, MARK_TYPES } from '../data/anomalies.js';
 import { silhouetteSvg, VIEW_W, VIEW_H } from './silhouettes.js';
-import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc } from '../data/art-manifest.js';
+import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc, PLINTH_SRC } from '../data/art-manifest.js';
 import { SHADOW } from './anomaly-engine.js';
 import { shadowArtHtml } from './threat-art.js';
 
@@ -93,6 +93,26 @@ export function showsPedestal(it, m = art) {
   const fa = figureArt(it.ex, it, m);
   if (it.absent && it.ex.cart && fa.kind === 'art') return false;
   return fa.kind !== 'art' || !!it.absent;
+}
+
+// The empty plinth picture (PLINTH_SRC) for an art exhibit that left its pedestal, where its picture of now has
+// the pedestal drawn (data/rooms.js plinth, 0-1 of the square picture). null -> the plain CSS stand (.pedestal):
+// no plinth on the exhibit, or the art list has no plinth picture.
+export function plinthBox(it, m = art) {
+  const p = it.ex.plinth;
+  if (!m.plinth || !Array.isArray(p) || p.length !== 4) return null;
+  if (!showsPedestal(it, m) || figureArt(it.ex, it, m).kind !== 'art') return null;
+  const [x0, x1, y0, y1] = p;
+  return { x0, x1, y0, y1 };
+}
+
+const pct = (v) => `${Math.round(v * 100000) / 1000}%`;
+// Drawn inside the figure (same square), so it gets the camera look of the picture: dim copy + spotlit copy
+// (the spotlight mask over the whole square, as on the picture), depth --shade. Its own box takes clicks.
+function plinthHtml(b) {
+  const box = `left:${pct(b.x0)};top:${pct(b.y0)};width:${pct(b.x1 - b.x0)};height:${pct(b.y1 - b.y0)}`;
+  const img = `<img class="art" src="${esc(PLINTH_SRC)}" alt="" draggable="false" style="${box}">`;
+  return `<div class="plinth">${img}<div class="plinth-lit">${img}</div><div class="plinth-hit" style="${box}"></div></div>`;
 }
 
 function figureInner(fa) {
@@ -252,7 +272,10 @@ export function exhibitLayout(it, m = art) {
     const figure = { x0: cx - W / 2, x1: cx + W / 2, y0, y1: y0 + W };
     const hit = { x0: figure.x0 + W * HIT_INSET, x1: figure.x1 - W * HIT_INSET, y0: y0 + W * head, y1: y0 + W * (1 - foot) };
     const body = { x0: figure.x0, x1: figure.x1, y0, y1: bottom };
-    return { figure, hit, body, anchor, z, art: true };
+    const pb = plinthBox(it, m);
+    // the empty plinth picture (left its pedestal): its box, also clickable
+    const plinth = pb ? { x0: figure.x0 + W * pb.x0, x1: figure.x0 + W * pb.x1, y0: y0 + W * pb.y0, y1: y0 + W * pb.y1 } : null;
+    return { figure, hit, body, anchor, z, art: true, ...(plinth ? { plinth } : {}) };
   }
   const h = W * SIL_RATIO;
   const y0 = bottom - ped - h;
@@ -389,11 +412,13 @@ export function exhibitHtml(it, m = art) {
     .join(' ');
   // depth (darkness) where it stands now: a swapped model takes the other one's
   const shade = depthShade(it.dy ? { ...ex, y: ex.y + it.dy } : ex);
+  // left its pedestal: the empty plinth picture where the drawn one was (or, without one, the plain stand)
+  const pb = plinthBox(it, m);
   return (
     `<div class="${cls}" data-ex="${esc(ex.id)}" style="${style};--shade:${shade}${vars}">` +
     `<div class="spot"></div>` +
-    `<div class="figure${it.flip ? ' flip' : ''}${it.upside ? ' upside' : ''}${it.gone ? ' gone' : ''}">${figureInner(fa)}</div>` +
-    (showsPedestal(it, m) ? `<div class="pedestal"></div>` : '') +
+    `<div class="figure${it.flip ? ' flip' : ''}${it.upside ? ' upside' : ''}${it.gone ? ' gone' : ''}">${figureInner(fa)}${pb ? plinthHtml(pb) : ''}</div>` +
+    (showsPedestal(it, m) && !pb ? `<div class="pedestal"></div>` : '') +
     // a hung model that came down leaves its cut wires (one that vanished leaves nothing)
     (ex.hang && it.absent ? `<div class="cut-wires"><i></i><i></i></div>` : '') +
     `</div>`
