@@ -13,14 +13,14 @@ import { dict } from '../src/i18n.js';
 import { shapes } from '../src/silhouettes.js';
 import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
-import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals } from '../src/storage.js';
+import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals, logReadable } from '../src/storage.js';
 import { parseParams, touchMode, portraitBlocked, pauseForPortrait, TOUCH_SHORT_SIDE } from '../src/params.js';
 import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight, textWidth } from '../src/camera.js';
 import { setTouchText, t } from '../src/i18n.js';
 import { showsPedestal } from '../src/camera.js';
 import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState, feedAction, ROOM, markLayout, marksHtml, TRAIL, FIGURE } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
-import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep } from '../src/screens.js';
+import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep, logEntries, logListHtml, logDetailHtml, logRowName, archiveHtml, archiveTabStep, ARCHIVE_TABS, renderArchive } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
@@ -1319,15 +1319,15 @@ section('archive');
   for (const lang of ['en', 'ja']) {
     setLang(lang);
     const opened = ['iguanodon-horn', 'apato-skull', 'bronto-label'];
-    const html = archiveListHtml(cards, opened, lastLog);
+    const html = archiveListHtml(cards, opened);
     const rows = html.split('</button>').filter(Boolean);
     const bad = cards.filter((c, i) => {
       const has = rows[i].includes('class="archive-tag"');
       return opened.includes(c.id) ? !has || !rows[i].includes(`>${cardTag(c, lang)}</span>`) : has;
     });
-    check(`list (${lang}): a tag on found cards only, none on ? ? ?`, rows.length === cards.length + 1 && bad.length === 0, bad.map((c) => c.id).join(', '));
+    check(`list (${lang}): a tag on found cards only, none on ? ? ?`, rows.length === cards.length && bad.length === 0, bad.map((c) => c.id).join(', '));
     check(`list (${lang}): the tag after the name`, /<span class="archive-name">[^<]+<\/span><span class="archive-tag">/.test(rows[1]));
-    check(`list (${lang}): no tag on R's last entry`, !rows[cards.length].includes('archive-tag'));
+    check(`list (${lang}): R's last entry is not in the card list (it is in the security log, memo 28)`, !html.includes('last-log-item') && !html.includes(t('lastlog.title')));
     const card = cardHtml(cardById('apato-skull'));
     check(`card head (${lang}): the tag beside the name`, card.includes(`<div class="card-name">${t('ex.apatosaurus')}<span class="card-tag">${cardTag(cardById('apato-skull'), lang)}</span></div>`), card.slice(0, 200));
   }
@@ -2848,7 +2848,7 @@ section('ending closure');
     const old = normalize(JSON.parse(JSON.stringify({ cards: tenIds, endings: ['restore'], trueEnding: true })));
     setLang('ja');
     check('old 10/10 save: TRUE ENDING mark kept', old.trueEnding === true && endingMarksHtml(old.endings, old.trueEnding).includes('TRUE ENDING'));
-    check('old 10/10 save: R の最後の記録 still in the archive', /R の最後の記録<\/span><\/button>$/.test(archiveListHtml(cards, old.cards, old.trueEnding ? lastLog : null)));
+    check('old 10/10 save: R の最後の記録 still in the archive (security log)', /R の最後の記録<\/span><\/button>$/.test(logListHtml(logEntries(logs, lastLog, { readable: (k) => logReadable(old, k), trueEnding: old.trueEnding }))));
     const n = cards.filter((c) => old.cards.includes(c.id)).length;
     check('old 10/10 save: archive 10 / 17', n === 10 && dict.ja['archive.count'].replace('{total}', cards.length).replace('{n}', n) === '17枚中 10 枚');
     check('old 10/10 save: night 5 again -> no true ending at 10 / 17', !endingParts('keep', { totals: want, archive: { n, total: cards.length }, lastLog }).some((p) => p.id === 'lastLog'));
@@ -2918,13 +2918,13 @@ section('ending closure');
   check(`${ALL}/${ALL} played through: ends once`, p10.done === 1 && p10.shown.length === 8, String(p10.shown.length));
   check(`${ALL}/${ALL}: the first press shows the second sentence, then on part by part`, p10.presses === 9, String(p10.presses));
   check(`${ALL}/${ALL}: remembered when the last entry shows`, p10.s.trueEnding === true && p10.seenAt === 5 &&p10.shown[5].includes('これが最後の記録だ。'), String(p10.seenAt));
-  check('after it: R の最後の記録 at the end of the archive', /R の最後の記録<\/span><\/button>$/.test(archiveListHtml(cards, p10.s.cards, p10.s.trueEnding ? lastLog : null)));
+  check('after it: R の最後の記録 at the end of the security log', /R の最後の記録<\/span><\/button>$/.test(logListHtml(logEntries(logs, lastLog, { readable: (k) => logReadable(p10.s, k), trueEnding: p10.s.trueEnding }))));
   check('after it: TRUE ENDING on the title', endingMarksHtml(p10.s.endings, p10.s.trueEnding).includes('TRUE ENDING'));
   const p9 = playThrough(arch(10));
   check(`10/${ALL} played through: nothing remembered`, p9.done === 1 && p9.s.trueEnding === false && p9.seenAt === null && p9.shown.length === 5);
   const p16 = playThrough(arch(ALL - 1));
   check(`${ALL - 1}/${ALL} played through: no true ending (one card short)`, p16.done === 1 && p16.s.trueEnding === false && p16.seenAt === null && p16.shown.length === 5);
-  check('before it: no last entry in the archive', !archiveListHtml(cards, p9.s.cards, null).includes('R の最後の記録'));
+  check('before it: no last entry in the archive', !archiveListHtml(cards, p9.s.cards).includes('R の最後の記録') && !logListHtml(logEntries(logs, lastLog, { readable: (k) => logReadable(p9.s, k), trueEnding: p9.s.trueEnding })).includes('R の最後の記録'));
   check('before it: no TRUE ENDING on the title', !endingMarksHtml(['keep'], false).includes('TRUE ENDING'));
   const marks = endingMarksHtml(['keep'], false);
   check('title marks: the seen ending by name, the other as ？？？', marks.includes('まだ名前のない姿') && marks.includes('？？？') && !marks.includes('現在の学説'), marks);
@@ -2937,7 +2937,7 @@ section('ending closure');
     check('title marks: classes as before', classes(endingMarksHtml(['restore', 'keep'], true)) === 'class="progress endings" class="mark mark-restore" class="mark mark-keep" class="mark mark-true"' && classes(endingMarksHtml(['keep'], false)).includes('class="mark mark-unseen"'), classes(endingMarksHtml(['restore', 'keep'], true)));
   }
   const mainSrc = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
-  check('main.js: archive and title get the true ending', /lastLog: saved\.trueEnding \? lastLog : null/.test(mainSrc) && /trueEnding: !!saved\.trueEnding/.test(mainSrc));
+  check('main.js: archive and title get the true ending', /logEntries\(logs, lastLog, \{ readable: \(n\) => storage\.logReadable\(saved, n\), trueEnding: saved\.trueEnding === true \}\)/.test(mainSrc) && /trueEnding: !!saved\.trueEnding/.test(mainSrc));
   check('main.js: ?ending does not save', /function showDebugEnding[\s\S]*?\n}/.exec(mainSrc) && !/persist|onTrueEnding|saved\./.test(/function showDebugEnding[\s\S]*?\n}/.exec(mainSrc)[0]));
   const ep = (q) => parseParams(q).ending;
   check('?ending=1 / 2 / true', ep('?ending=1') === 'restore' && ep('?ending=2') === 'keep' && ep('?ending=true') === 'true' && ep('?ending=3') === null && ep('?ending=toString') === null && ep('') === null);
@@ -3545,6 +3545,140 @@ section('finale popup / log fit');
     if (!(lastH <= H - 2 * 50)) lbad.push(`${lang} last entry: ${Math.round(lastH)}px`);
   }
   check(`PC security log and R's last entry fit in ${H} px (estimated, en + ja)`, lbad.length === 0, lbad.join(' | '));
+}
+
+// ---------- memo 28: the security log in the archive ----------
+section('archive: security log');
+{
+  const langWas = getLang();
+  const entriesOf = (s) => logEntries(logs, lastLog, { readable: (n) => logReadable(s, n), trueEnding: s.trueEnding === true });
+  const rowNames = (s) => [...logListHtml(entriesOf(s)).matchAll(/<span class="archive-name">([^<]*)<\/span>/g)].map((m) => m[1]);
+  const unesc = (s) => s.replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  const pageText = (html) => {
+    const m = html.match(/<div class="log-text">([\s\S]*?)<\/div>/);
+    return m ? unesc(m[1]) : null;
+  };
+  const NAMES = {
+    en: ['Night 1', 'Night 2', 'Night 3', 'Night 4', 'Night 5', 'R’s last entry'],
+    ja: ['1夜目', '2夜目', '3夜目', '4夜目', '5夜目', 'R の最後の記録'],
+  };
+  const UNKNOWN = { en: '???', ja: '？？？' };
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    const U = UNKNOWN[lang];
+    // nothing played
+    const fresh = normalize(null);
+    check(`log list (${lang}): 6 rows`, entriesOf(fresh).length === 6 && rowNames(fresh).length === 6);
+    check(`log list (${lang}): a fresh save -> all 6 rows ${U}`, rowNames(fresh).every((n) => n === U), rowNames(fresh).join());
+    check(`log list (${lang}): not read -> "${t('archive.log.unread')}" only`, entriesOf(fresh).every((e) => logDetailHtml(e) === `<div class="card locked"><div class="card-name">${t('archive.log.unread')}</div></div>`));
+    check(`log list (${lang}): the unread wording`, t('archive.log.unread') === (lang === 'en' ? 'Not read yet' : 'まだ読んでいない'));
+    // played up to night 3 (night 3 started, nights 1-2 cleared), and a save from before logsRead (night 3 cleared)
+    const to3 = normalize({ clearedNight: 2, logsRead: [1, 2, 3] });
+    const old3 = normalize({ clearedNight: 3 });
+    for (const [what, s] of [['night 3 started', to3], ['older save, night 3 cleared', old3]]) {
+      const names = rowNames(s);
+      check(`log list (${lang}, ${what}): nights 1-3 readable, 4, 5 and the last entry ${U}`, names.join('|') === [...NAMES[lang].slice(0, 3), U, U, U].join('|'), names.join('|'));
+    }
+    // played up to night 5: the blank page
+    const to5 = normalize({ clearedNight: 4, logsRead: [1, 2, 3, 4, 5] });
+    const e5 = entriesOf(to5)[4];
+    const blank = logDetailHtml(e5);
+    check(`log list (${lang}, night 5 started): night 5 can be chosen`, e5.open && rowNames(to5)[4] === NAMES[lang][4] && rowNames(to5)[5] === U);
+    check(`log list (${lang}): night 5 is the paper only, with the blank note`, blank === `<div class="log-page blank"><div class="log-blank">${t('archive.log.blank')}</div></div>` && !blank.includes('log-text') && !blank.includes('log-head'), blank);
+    check(`log list (${lang}): the blank note wording`, t('archive.log.blank') === (lang === 'en' ? '(This page is blank.)' : '（このページは白紙）'));
+    // the true ending seen
+    const done = normalize({ clearedNight: 5, logsRead: [1, 2, 3, 4, 5], trueEnding: true, endings: ['keep'] });
+    check(`log list (${lang}, true ending seen): all 6 rows by name`, rowNames(done).join('|') === NAMES[lang].join('|'), rowNames(done).join('|'));
+    check(`log list (${lang}): R's last entry on its paper`, logDetailHtml(entriesOf(done)[5]) === lastLogHtml(lastLog) && pageText(logDetailHtml(entriesOf(done)[5])) === lastLog[lang]);
+    check(`log list (${lang}): without the true ending the last entry stays ${U}`, !entriesOf(normalize({ clearedNight: 5, logsRead: [1, 2, 3, 4, 5] }))[5].open);
+    // the pages are data/logs.js, word for word, in the language chosen, on the night start's paper
+    const textBad = [1, 2, 3, 4].filter((n) => {
+      const html = logDetailHtml(entriesOf(done)[n - 1]);
+      return !html.startsWith('<div class="log-page">') || !html.includes(`<div class="log-head">${t('intro.log', { n })}</div>`) || pageText(html) !== logFor(n)[lang];
+    });
+    check(`log pages (${lang}) are data/logs.js word for word`, textBad.length === 0, textBad.join());
+    // tabs
+    const cardsView = archiveHtml('cards', { cards, opened: ['trex-upright'], logs: entriesOf(done) });
+    const logsView = archiveHtml('logs', { cards, opened: ['trex-upright'], logs: entriesOf(done) });
+    check(`tabs (${lang}): ${t('archive.tab.cards')} / ${t('archive.tab.logs')}`, t('archive.tab.cards') === (lang === 'en' ? 'Theory cards' : '学説カード') && t('archive.tab.logs') === (lang === 'en' ? 'Security log' : '警備日誌'));
+    check(`tabs (${lang}): the cards tab is the card list as before, with the card count`, cardsView.includes(`<div class="archive-list">${archiveListHtml(cards, ['trex-upright'])}</div>`) && cardsView.includes('class="archive-count"') && /class="btn small selected" data-tab="cards"/.test(cardsView) && /class="btn small ghost" data-tab="logs"/.test(cardsView));
+    check(`tabs (${lang}): the log tab lists the 6 rows, no card count`, logsView.includes(`<div class="archive-list">${logListHtml(entriesOf(done))}</div>`) && !logsView.includes('archive-count') && /class="btn small selected" data-tab="logs"/.test(logsView));
+    check(`log rows (${lang}): the list's row class, as the cards (memo 20)`, (logListHtml(entriesOf(done)).match(/class="archive-item log-item/g) || []).length === 6);
+  }
+  check('tabs: theory cards first, then the security log', ARCHIVE_TABS.join() === 'cards,logs');
+  check('tabs: ArrowLeft / ArrowRight, stopping at the ends', archiveTabStep('ArrowRight', 'cards') === 'logs' && archiveTabStep('ArrowRight', 'logs') === 'logs' && archiveTabStep('ArrowLeft', 'logs') === 'cards' && archiveTabStep('ArrowLeft', 'cards') === 'cards' && archiveTabStep('ArrowUp', 'cards') === null);
+  check('i18n: the new archive keys in en and ja', ['archive.tab.cards', 'archive.tab.logs', 'archive.log.night', 'archive.log.unknown', 'archive.log.unread', 'archive.log.blank', 'lastlog.title'].every((k) => typeof dict.en[k] === 'string' && typeof dict.ja[k] === 'string'));
+  check('logRowName: night / last entry / unknown', (setLang('en'), logRowName({ night: 2, open: true }) === 'Night 2' && logRowName({ night: null, open: true }) === 'R’s last entry' && logRowName({ night: 1, open: false }) === '???'));
+  // the save: logsRead (default empty, broken -> empty, kept through JSON, gone with ?reset)
+  const storageSrc = readFileSync(join(ROOT, 'src/storage.js'), 'utf8');
+  const mainSrc = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+  check('logsRead: default empty, broken -> empty, kept through JSON', normalize(null).logsRead.length === 0 && [null, 'x', 3, { a: 1 }].every((v) => normalize({ logsRead: v }).logsRead.length === 0) && normalize(JSON.parse(JSON.stringify({ logsRead: [1, 2] }))).logsRead.join() === '1,2');
+  check('logsRead: in the save (cleared by ?reset with it)', /logsRead: \[\]/.test(storageSrc) && /if \(params\.reset\) storage\.clear\(\);/.test(mainSrc));
+  check('main.js: starting a night (its log page) records it', /function startNight[\s\S]*?if \(logFor\(n\) && storage\.addUnique\(saved, 'logsRead', n\)\) persist\(\);[\s\S]*?renderIntro\(/.test(mainSrc));
+  check('logReadable: logsRead or a cleared night', logReadable({ logsRead: [4] }, 4) && !logReadable({ logsRead: [4] }, 3) && logReadable({ clearedNight: 3 }, 3) && !logReadable({ clearedNight: 3 }, 4) && !logReadable(null, 1));
+  // CSS: the page fits the frame (PC and touch) and scrolls in .archive-detail
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  const rule = (sel) => ((css.match(new RegExp(`(^|\\n)${sel.replace(/[.()*>]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  check('CSS: the log page as wide as the frame, not tilted (PC)', /width:\s*100%/.test(rule('.archive-detail .log-page')) && /transform:\s*none/.test(rule('.archive-detail .log-page')) && /min-height:\s*0/.test(rule('.archive-detail .log-page')));
+  check('CSS: the log page as wide as the frame (touch, not the 1000 px of the night start)', /width:\s*100%/.test(rule('html.touch .archive-detail .log-page')));
+  check('CSS: the page scrolls in the frame (PC and touch)', /overflow-y:\s*auto/.test(rule('.archive-detail')) && /touch-action:\s*pan-y/.test(rule('html.touch .howto, html.touch .archive-list, html.touch .archive-detail, html.touch .ending-wrap')));
+  check('CSS: the blank note small, in the middle', /justify-content:\s*center/.test(rule('.log-page.blank .log-blank')) && /align-items:\s*center/.test(rule('.log-page.blank .log-blank')));
+
+  // renderArchive with a small stand-in for the DOM: tabs by click and by keys, rows by click
+  const mk = (dataset = {}) => ({
+    dataset,
+    innerHTML: '',
+    scrollTop: 0,
+    offsetTop: 0,
+    offsetHeight: 34,
+    clientHeight: 580,
+    on: {},
+    classList: { toggle() {}, add() {}, remove() {} },
+    addEventListener(type, fn) {
+      (this.on[type] = this.on[type] || []).push(fn);
+    },
+    focus() {},
+  });
+  let parts = null;
+  let html = '';
+  const el = {
+    set innerHTML(h) {
+      html = h;
+      parts = {
+        wrap: mk(),
+        detail: mk(),
+        list: mk(),
+        close: mk(),
+        rows: [...h.matchAll(/data-row="(\d+)"/g)].map((m) => mk({ row: m[1] })),
+        tabs: [...h.matchAll(/data-tab="(\w+)"/g)].map((m) => mk({ tab: m[1] })),
+      };
+    },
+    get innerHTML() {
+      return html;
+    },
+    querySelector: (s) => ({ '.archive-wrap': parts.wrap, '.archive-detail': parts.detail, '.archive-list': parts.list, '.archive-close': parts.close })[s],
+    querySelectorAll: (s) => (s === '.archive-item' ? parts.rows : s === '[data-tab]' ? parts.tabs : []),
+  };
+  const key = (code) => ({ code, preventDefault() {} });
+  setLang('ja');
+  const s3 = normalize({ clearedNight: 2, logsRead: [1, 2, 3], cards: ['trex-upright'] });
+  renderArchive(el, { cards, opened: s3.cards, logs: entriesOf(s3), onClose() {} });
+  check('archive opens on the theory cards, as before', /data-tab="cards"/.test(html) && /selected" data-tab="cards"/.test(html) && parts.rows.length === cards.length && parts.detail.innerHTML === cardHtml(cardById('trex-upright')));
+  parts.tabs.find((b) => b.dataset.tab === 'logs').on.click[0]();
+  check('tab click: the security log, the first readable night shown', /selected" data-tab="logs"/.test(html) && parts.rows.length === 6 && pageText(parts.detail.innerHTML) === logFor(1).ja);
+  parts.rows[2].on.click[0]();
+  check('row click: night 3 on its paper', pageText(parts.detail.innerHTML) === logFor(3).ja);
+  parts.list.on.keydown[0](key('ArrowDown'));
+  check('ArrowDown: night 4, not read yet', parts.detail.innerHTML.includes('まだ読んでいない'));
+  parts.wrap.on.keydown[0](key('ArrowLeft'));
+  check('ArrowLeft: back to the theory cards, list and card as before', /selected" data-tab="cards"/.test(html) && html.includes('archive-count') && parts.rows.length === cards.length && parts.detail.innerHTML === cardHtml(cardById('trex-upright')));
+  parts.wrap.on.keydown[0](key('ArrowRight'));
+  check('ArrowRight: the security log again, on the row it was on', /selected" data-tab="logs"/.test(html) && parts.detail.innerHTML.includes('まだ読んでいない'));
+  setLang('en');
+  renderArchive(el, { cards, opened: s3.cards, logs: entriesOf(s3), onClose() {} });
+  parts.wrap.on.keydown[0](key('ArrowRight'));
+  check('language: the log in English after switching', pageText(parts.detail.innerHTML) === logFor(1).en && html.includes('Security log'));
+  setLang(langWas);
 }
 
 // ---------- license ----------

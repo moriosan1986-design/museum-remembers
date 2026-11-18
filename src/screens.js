@@ -273,29 +273,75 @@ function tagHtml(card, cls) {
 }
 
 // The archive screen on PC (logical 1280 x 720, as style.css draws it): the head, then the list rows.
-// rows (15) fit without scrolling: rows * rowH + (rows - 1) * rowGap <= listH(). More rows (the 17 cards, and
-// R's last entry) scroll in the list's own frame (20261118-museum-20: up to 20 cards).
+// rows (15) fit without scrolling: rows * rowH + (rows - 1) * rowGap <= listH(). More rows (the 17 cards)
+// scroll in the list's own frame (20261118-museum-20: up to 20 cards). The security log tab uses the same rows.
 export const ARCHIVE = { h: 720, padY: 34, headH: 52, gap: 20, rowH: 34, rowGap: 4, rows: 15 };
 export const archiveListH = (A = ARCHIVE) => A.h - A.padY * 2 - A.headH - A.gap;
 
-// The archive list: every card, then "R's last entry" once the true ending has been seen (lastLog given).
-// An opened card shows its tag after the name (none on a '? ? ?' row).
-export function archiveListHtml(cards, opened, lastLog = null) {
+// The archive's theory card list: every card. (R's last entry is in the security log list since
+// 20261118-museum-28.) An opened card shows its tag after the name (none on a '? ? ?' row).
+export function archiveListHtml(cards, opened) {
   const isOpen = (c) => opened.includes(c.id);
+  return cards
+    .map(
+      (c, i) =>
+        `<button class="archive-item${isOpen(c) ? '' : ' locked'}" data-row="${i}">` +
+        `<span class="cam-no">${String(i + 1).padStart(2, '0')}</span><span class="archive-name">${esc(isOpen(c) ? t(c.exhibitKey) : '? ? ?')}</span>` +
+        (isOpen(c) ? tagHtml(c, 'archive-tag') : '') +
+        `</button>`,
+    )
+    .join('');
+}
+
+// The archive's security log list (20261118-museum-28): nights 1-5, then R's last entry.
+// readable(n): night n's page has been shown (storage.logReadable). trueEnding: R's last entry has been shown.
+// Each entry: { night (null for the last entry), open, log }.
+export function logEntries(logs, lastLog, { readable = () => false, trueEnding = false } = {}) {
+  return [
+    ...logs.map((l) => ({ night: l.night, open: !!readable(l.night), log: l })),
+    { night: null, open: !!trueEnding && !!lastLog, log: lastLog },
+  ];
+}
+
+// The row's name: "Night n" / "R's last entry", or ??? while it cannot be read
+export function logRowName(entry) {
+  if (!entry.open) return t('archive.log.unknown');
+  return entry.night === null ? t('lastlog.title') : t('archive.log.night', { n: entry.night });
+}
+
+export function logListHtml(entries) {
+  return entries
+    .map(
+      (e, i) =>
+        `<button class="archive-item log-item${e.open ? '' : ' locked'}${e.open && e.night === null ? ' last-log-item' : ''}" data-row="${i}">` +
+        `<span class="archive-name">${esc(logRowName(e))}</span></button>`,
+    )
+    .join('');
+}
+
+// The chosen log on the right, on the paper of the night start (.log-page). Not read yet: one line only.
+// Night 5 (blank): the paper with a small note in the middle.
+export function logDetailHtml(entry) {
+  if (!entry || !entry.open) return `<div class="card locked"><div class="card-name">${esc(t('archive.log.unread'))}</div></div>`;
+  if (entry.night === null) return lastLogHtml(entry.log);
+  if (entry.log.blank) return `<div class="log-page blank"><div class="log-blank">${esc(t('archive.log.blank'))}</div></div>`;
   return (
-    cards
-      .map(
-        (c, i) =>
-          `<button class="archive-item${isOpen(c) ? '' : ' locked'}" data-card="${i}">` +
-          `<span class="cam-no">${String(i + 1).padStart(2, '0')}</span><span class="archive-name">${esc(isOpen(c) ? t(c.exhibitKey) : '? ? ?')}</span>` +
-          (isOpen(c) ? tagHtml(c, 'archive-tag') : '') +
-          `</button>`,
-      )
-      .join('') +
-    (lastLog
-      ? `<button class="archive-item last-log-item" data-card="${cards.length}"><span class="cam-no">R</span><span class="archive-name">${esc(t('lastlog.title'))}</span></button>`
-      : '')
+    `<div class="log-page">` +
+    `<div class="log-head">${esc(t('intro.log', { n: entry.night }))}</div>` +
+    `<div class="log-text">${esc(entry.log[getLang()] || entry.log.en)}</div>` +
+    `</div>`
   );
+}
+
+// The two tabs at the top of the archive, in order (ArrowLeft / ArrowRight move between them)
+export const ARCHIVE_TABS = ['cards', 'logs'];
+
+// The tab chosen with ArrowLeft / ArrowRight from tab (stops at the ends); null for other keys
+export function archiveTabStep(code, tab) {
+  const i = ARCHIVE_TABS.indexOf(tab);
+  if (code === 'ArrowLeft') return ARCHIVE_TABS[Math.max(0, i - 1)];
+  if (code === 'ArrowRight') return ARCHIVE_TABS[Math.min(ARCHIVE_TABS.length - 1, i + 1)];
+  return null;
 }
 
 // The list's scrollTop that brings a row into view, moving as little as possible
@@ -314,54 +360,82 @@ export function archiveStep(code, sel, n) {
   return null;
 }
 
-// Archive: every card (and R's last entry after the true ending). opened: card ids opened.
-// List on the left, the chosen card on the right; each scrolls in its own frame when it does not fit.
-// A click or ArrowUp / ArrowDown picks a row; the row picked is scrolled into the list's view.
-export function renderArchive(el, { cards, opened, lastLog = null, onClose }) {
+// The archive's head and body for a tab: the tabs after the title; the card count ("m of n cards", theory cards
+// only) on the cards tab.
+export function archiveHtml(tab, { cards, opened, logs = [] }) {
   const isOpen = (c) => opened.includes(c.id);
-  let sel = cards.findIndex(isOpen);
-  if (sel < 0) sel = 0;
-  el.innerHTML =
+  const tabs = ARCHIVE_TABS.map(
+    (k) => `<button class="btn small ${k === tab ? 'selected' : 'ghost'}" data-tab="${k}">${esc(t(`archive.tab.${k}`))}</button>`,
+  ).join('');
+  return (
     `<div class="archive-wrap">` +
     `<div class="archive-head"><h2>${esc(t('archive.title'))}</h2>` +
-    `<span class="archive-count">${esc(t('archive.count', { n: cards.filter(isOpen).length, total: cards.length }))}</span>` +
+    `<div class="archive-tabs">${tabs}</div>` +
+    (tab === 'cards' ? `<span class="archive-count">${esc(t('archive.count', { n: cards.filter(isOpen).length, total: cards.length }))}</span>` : '') +
     `<button class="btn small ghost archive-close">${esc(t('title.close'))}</button></div>` +
-    `<div class="archive-body"><div class="archive-list">${archiveListHtml(cards, opened, lastLog)}</div><div class="archive-detail"></div></div>` +
-    `</div>`;
-  const detail = el.querySelector('.archive-detail');
-  const list = el.querySelector('.archive-list');
-  const items = [...el.querySelectorAll('.archive-item')];
-  const draw = () => {
-    const c = cards[sel];
-    if (!c) detail.innerHTML = lastLogHtml(lastLog);
-    else
-      detail.innerHTML = isOpen(c)
-        ? cardHtml(c)
-        : `<div class="card locked"><div class="card-name">${esc(t('archive.locked'))}</div><div class="card-text">${esc(t('archive.lockedBody'))}</div></div>`;
-    detail.scrollTop = 0;
-    items.forEach((b, i) => b.classList.toggle('active', i === sel));
-    // the list is position: relative, so offsetTop is measured in its own content
-    const row = items[sel];
-    if (row) list.scrollTop = nearestScroll(row.offsetTop, row.offsetHeight, list.scrollTop, list.clientHeight);
-  };
-  items.forEach((b) =>
-    b.addEventListener('click', () => {
-      sel = Number(b.dataset.card);
-      draw();
-    }),
+    `<div class="archive-body"><div class="archive-list">${tab === 'cards' ? archiveListHtml(cards, opened) : logListHtml(logs)}</div><div class="archive-detail"></div></div>` +
+    `</div>`
   );
-  list.addEventListener('keydown', (e) => {
-    const next = archiveStep(e.code, sel, items.length);
-    if (next === null) return;
-    e.preventDefault(); // the row moves, not the list by itself
-    sel = next;
+}
+
+// Archive: two tabs, the theory cards (first) and the security log (logEntries). opened: card ids opened.
+// List on the left, the chosen card / page on the right; each scrolls in its own frame when it does not fit.
+// A click or ArrowUp / ArrowDown picks a row; the row picked is scrolled into the list's view.
+// A click on a tab or ArrowLeft / ArrowRight changes the tab (each tab keeps its row).
+export function renderArchive(el, { cards, opened, logs = [], onClose }) {
+  const isOpen = (c) => opened.includes(c.id);
+  const first = (i) => (i < 0 ? 0 : i);
+  const sel = { cards: first(cards.findIndex(isOpen)), logs: first(logs.findIndex((e) => e.open)) };
+  let tab = 'cards';
+  const lockedCard = `<div class="card locked"><div class="card-name">${esc(t('archive.locked'))}</div><div class="card-text">${esc(t('archive.lockedBody'))}</div></div>`;
+  const show = () => {
+    el.innerHTML = archiveHtml(tab, { cards, opened, logs });
+    const wrap = el.querySelector('.archive-wrap');
+    const detail = el.querySelector('.archive-detail');
+    const list = el.querySelector('.archive-list');
+    const items = [...el.querySelectorAll('.archive-item')];
+    const draw = () => {
+      const i = sel[tab];
+      if (tab === 'logs') detail.innerHTML = logDetailHtml(logs[i]);
+      else detail.innerHTML = cards[i] && isOpen(cards[i]) ? cardHtml(cards[i]) : lockedCard;
+      detail.scrollTop = 0;
+      items.forEach((b, k) => b.classList.toggle('active', k === i));
+      // the list is position: relative, so offsetTop is measured in its own content
+      const row = items[i];
+      if (row) list.scrollTop = nearestScroll(row.offsetTop, row.offsetHeight, list.scrollTop, list.clientHeight);
+    };
+    items.forEach((b) =>
+      b.addEventListener('click', () => {
+        sel[tab] = Number(b.dataset.row);
+        draw();
+      }),
+    );
+    list.addEventListener('keydown', (e) => {
+      const next = archiveStep(e.code, sel[tab], items.length);
+      if (next === null) return;
+      e.preventDefault(); // the row moves, not the list by itself
+      sel[tab] = next;
+      draw();
+      items[sel[tab]].focus({ preventScroll: true });
+    });
+    const setTab = (k) => {
+      if (!k || k === tab) return;
+      tab = k;
+      show();
+    };
+    el.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => setTab(b.dataset.tab)));
+    wrap.addEventListener('keydown', (e) => {
+      const k = archiveTabStep(e.code, tab);
+      if (k === null) return;
+      e.preventDefault();
+      setTab(k);
+    });
+    el.querySelector('.archive-close').addEventListener('click', onClose);
     draw();
-    items[sel].focus({ preventScroll: true });
-  });
-  el.querySelector('.archive-close').addEventListener('click', onClose);
-  draw();
-  // the keys work at once: focus on the chosen row (without scrolling the stage)
-  if (items[sel]) items[sel].focus({ preventScroll: true });
+    // the keys work at once: focus on the chosen row (without scrolling the stage)
+    if (items[sel[tab]]) items[sel[tab]].focus({ preventScroll: true });
+  };
+  show();
 }
 
 // Timings of the ending (real milliseconds): each part stays this long unless clicked on.

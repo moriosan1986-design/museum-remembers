@@ -14,6 +14,7 @@ const DEFAULTS = {
   endings: [], // endings seen: 'restore' | 'keep'
   trueEnding: false, // true once R's last entry has been shown (it stays in the archive)
   foundPlaque: false, // true once the guard's plaque (night 5, Prep Lab) has been reported: a line in the duty record
+  logsRead: [], // nights whose security log page has been shown (the night was started): readable in the archive
   // Per night (key: night number): the numbers of the last clear { found, missed, falseReports, archiveUses }
   // and fails (nights lost, added up). Saves from before this field have no numbers: shown as "—".
   // (Saves from before the photo had a number of uses keep archiveSeconds instead of archiveUses: that row is "—".)
@@ -79,6 +80,14 @@ export function addUnique(saved, field, id) {
 export function openNights(clearedNight, lastNight) {
   const top = Math.max(1, Math.min(lastNight, (Number(clearedNight) || 0) + 1));
   return Array.from({ length: top }, (_, i) => i + 1);
+}
+
+// Can the archive show night n's security log? Once its page has been shown (logsRead), or the night has been
+// cleared (a cleared night was started, so its page was shown: saves from before logsRead keep what they read).
+export function logReadable(saved, n) {
+  const s = saved || {};
+  const read = Array.isArray(s.logsRead) ? s.logsRead : [];
+  return read.includes(n) || n <= (Number(s.clearedNight) || 0);
 }
 
 // Defaults with fresh lists / objects (never shared with DEFAULTS)

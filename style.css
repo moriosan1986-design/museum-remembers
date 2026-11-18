@@ -746,9 +746,14 @@ button { font: inherit; color: inherit; }
 /* R's last entry (ending and archive) */
 .log-page.last-log { width: 840px; min-height: 0; padding: 20px 40px 24px; text-align: left; cursor: inherit; }
 .log-page.last-log .log-text { font-size: 17px; line-height: 1.5; }
-.archive-detail .log-page.last-log { width: 100%; max-width: 840px; transform: none; }
 .archive-detail .log-page.last-log .log-text { font-size: 15px; }
-.archive-item.last-log-item { color: #f0d68a; margin-top: 6px; }
+.archive-item.last-log-item { color: #f0d68a; }
+/* archive: the two tabs (theory cards / security log) and the log pages (20261118-museum-28).
+   The page is the paper of the night start, as wide as the frame (no tilt, so no edge is cut); a long page
+   scrolls in .archive-detail. Night 5: the paper only, a small note in the middle. */
+.archive-tabs { display: flex; gap: 8px; align-self: center; }
+.archive-detail .log-page { width: 100%; max-width: 840px; min-height: 0; transform: none; cursor: auto; }
+.log-page.blank .log-blank { min-height: 300px; display: flex; align-items: center; justify-content: center; font-size: 14px; color: #6c6455; }
 
 /* ---------- "rotate your phone" (touch layout held upright; src/main.js shows it) ---------- */
 .rotate {
@@ -852,6 +857,8 @@ html.touch .archive-item { flex: none; height: auto; min-height: 84px; font-size
 html.touch .archive-tag { font-size: 17px; }
 html.touch .card-tag { font-size: 18px; }
 html.touch .archive-detail .log-page.last-log .log-text { font-size: 22px; }
+html.touch .archive-detail .log-page { width: 100%; } /* not the 1000 px of the night start */
+html.touch .log-page.blank .log-blank { font-size: 18px; }
 
 /* ending */
 html.touch .ending-wrap { align-items: flex-start; align-items: safe center; }
