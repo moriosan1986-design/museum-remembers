@@ -11,7 +11,8 @@
 //     why  : why it changed (2-3 sentences)
 //
 // Years and names follow the design memos (20261116-museum-3-story, 20261116-museum-13-more-theory for
-// the last five cards, and 20261117-museum-16-card-wording-readme for the Oviraptor "why"). Do not change them here.
+// the last five cards, 20261117-museum-16-card-wording-readme for the Oviraptor "why", and
+// 20261118-museum-23-two-more-theories for ovi-old and skull-bison). Do not change them here.
 // The wording stays careful: "was thought", "is now thought"; open debates are said to be open.
 
 export const cards = [
@@ -238,6 +239,36 @@ export const cards = [
       old: '展示札には「共食いをした恐竜」と書かれていた。',
       when: '1947年にコルバートらが、ニューメキシコ州ゴーストランチで大量の骨格を発見した。おなかの位置にあった小さな骨を子どものコエロフィシスだと考え、共食いの証拠とした。',
       why: '2006年にネスビットらが調べ直し、その骨は恐竜ではなく、ワニに近い小さな爬虫類のものだとわかった。',
+    },
+  },
+  {
+    id: 'ovi-old',
+    exhibitKey: 'ex.oviraptor',
+    tag: { en: 'Scaly', ja: 'うろこ' },
+    en: {
+      old: 'It was pictured as a scaly, lizard-like egg thief.',
+      when: 'Osborn named it in 1924. It lay beside a nest of eggs, and for decades it was drawn bare-skinned, reaching for them.',
+      why: 'Close relatives were found with feathers, and adults were found sitting on nests like brooding birds. It is now restored feathered, guarding its own eggs.',
+    },
+    ja: {
+      old: 'うろこの肌をした、トカゲのような卵どろぼうとして描かれていた。',
+      when: '1924年にオズボーンが命名。巣の卵のすぐそばで見つかり、何十年ものあいだ、羽毛のない姿で卵に手をのばす絵が描かれた。',
+      why: '近いなかまの化石に羽毛が見つかり、鳥のように巣で卵を抱いた姿の化石も見つかった。いまは羽毛があり、自分の卵を守る姿で復元される。',
+    },
+  },
+  {
+    id: 'skull-bison',
+    exhibitKey: 'ex.triceratops-skull',
+    tag: { en: 'Bison', ja: 'バイソン' },
+    en: {
+      old: 'The first horns were taken for those of a giant bison.',
+      when: 'In 1887 a pair of horns was found near Denver. Marsh thought the rocks were only a few million years old and named the animal Bison alticornis.',
+      why: 'A far more complete skull followed, with a third horn on the nose. In 1889 Marsh named it Triceratops, and the "bison" turned out to be the same kind of dinosaur.',
+    },
+    ja: {
+      old: '最初に見つかった角は、大きなバイソンのものだと考えられていた。',
+      when: '1887年、デンバーの近くで1対の角が見つかった。マーシュは地層を数百万年前のものと考え、Bison alticornis（バイソン）と名づけた。',
+      why: 'そのあと、鼻に3本目の角がある、ずっと完全な頭骨が見つかった。1889年、マーシュはトリケラトプスと名づけ、あの「バイソン」も同じなかまの恐竜だと分かった。',
     },
   },
 ];

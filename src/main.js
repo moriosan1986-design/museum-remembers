@@ -348,7 +348,7 @@ function showResult(n) {
 }
 
 // Night 5: dawn line for the choice -> shared line -> the ending's name -> duty record
-// -> (all cards open, 15 / 15: R's last entry, TRUE ENDING) -> credits -> title.
+// -> (all cards open, e.g. 17 / 17 (the number of cards in data/archive.js): R's last entry, TRUE ENDING) -> credits -> title.
 // The cards are counted now, as night 5 is cleared (cards completed later show it on the next clear).
 function showEnding(choice) {
   const archive = { n: cards.filter((c) => saved.cards.includes(c.id)).length, total: cards.length };

@@ -273,11 +273,12 @@ function tagHtml(card, cls) {
 }
 
 // The archive screen on PC (logical 1280 x 720, as style.css draws it): the head, then the list rows.
-// The 15 cards fit without scrolling: rows * rowH + (rows - 1) * rowGap <= listH(). More rows scroll in the list.
+// rows (15) fit without scrolling: rows * rowH + (rows - 1) * rowGap <= listH(). More rows (the 17 cards, and
+// R's last entry) scroll in the list's own frame (20261118-museum-20: up to 20 cards).
 export const ARCHIVE = { h: 720, padY: 34, headH: 52, gap: 20, rowH: 34, rowGap: 4, rows: 15 };
 export const archiveListH = (A = ARCHIVE) => A.h - A.padY * 2 - A.headH - A.gap;
 
-// The archive list: every card (15), then "R's last entry" once the true ending has been seen (lastLog given).
+// The archive list: every card, then "R's last entry" once the true ending has been seen (lastLog given).
 // An opened card shows its tag after the name (none on a '? ? ?' row).
 export function archiveListHtml(cards, opened, lastLog = null) {
   const isOpen = (c) => opened.includes(c.id);
@@ -313,7 +314,7 @@ export function archiveStep(code, sel, n) {
   return null;
 }
 
-// Archive: the 15 cards (and R's last entry after the true ending). opened: card ids opened.
+// Archive: every card (and R's last entry after the true ending). opened: card ids opened.
 // List on the left, the chosen card on the right; each scrolls in its own frame when it does not fit.
 // A click or ArrowUp / ArrowDown picks a row; the row picked is scrolled into the list's view.
 export function renderArchive(el, { cards, opened, lastLog = null, onClose }) {

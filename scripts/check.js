@@ -17,6 +17,7 @@ import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals }
 import { parseParams, touchMode, portraitBlocked, pauseForPortrait, TOUCH_SHORT_SIDE } from '../src/params.js';
 import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight, textWidth } from '../src/camera.js';
 import { setTouchText, t } from '../src/i18n.js';
+import { showsPedestal } from '../src/camera.js';
 import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState, feedAction, ROOM, markLayout, marksHtml, TRAIL, FIGURE } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
 import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep } from '../src/screens.js';
@@ -138,9 +139,23 @@ for (const a of anomalies) {
   if (type === 'label') check(`anomaly ${a.id} label key`, a.effect.labelKey in dict.en, a.effect.labelKey);
 }
 const theory = anomalies.filter((a) => a.kind === 'theory');
-check('15 theory anomalies', theory.length === 15, String(theory.length));
-for (const id of ['trex-upright', 'iguanodon-horn', 'raptor-scaly', 'bronto-label', 'elasmo-head', 'diplo-sprawl', 'brachio-swamp', 'stego-flat', 'spino-upright', 'ovi-label', 'iguanodon-kangaroo', 'apato-skull', 'mosa-fringe', 'plateo-sprawl', 'coelo-cannibal'])
+check('17 theory anomalies', theory.length === 17, String(theory.length));
+for (const id of ['trex-upright', 'iguanodon-horn', 'raptor-scaly', 'bronto-label', 'elasmo-head', 'diplo-sprawl', 'brachio-swamp', 'stego-flat', 'spino-upright', 'ovi-label', 'iguanodon-kangaroo', 'apato-skull', 'mosa-fringe', 'plateo-sprawl', 'coelo-cannibal', 'ovi-old', 'skull-bison'])
   check(`theory ${id} defined`, theory.some((a) => a.id === id));
+{
+  // two more theories (20261118-museum-23-two-more-theories)
+  const by = (id) => anomalies.find((a) => a.id === id);
+  const ovi = rooms.find((r) => r.id === 'cretaceous').exhibits.find((e) => e.id === 'oviraptor');
+  const skull = rooms.find((r) => r.id === 'preplab').exhibits.find((e) => e.id === 'triceratops-skull');
+  check('ovi-old: the Oviraptor old look', by('ovi-old').room === 'cretaceous' && by('ovi-old').exhibit === 'oviraptor' && oldVariant(by('ovi-old')) === 'old');
+  check('ovi-old: look.old is the oviraptor-thief silhouette', ovi.look.old === 'oviraptor-thief' && 'oviraptor-thief' in shapes);
+  check('ovi-old: no oviraptor_old.webp in the manifest yet (silhouette until the art comes)', !art.old.includes('oviraptor'));
+  check('ovi-old: the old look is drawn as the silhouette', (() => { const fa = figureArt(ovi, { old: true }); return fa.kind === 'sil' && fa.key === 'oviraptor-thief'; })());
+  check('ovi-old and ovi-label are never out together', clash(by('ovi-old'), by('ovi-label')));
+  check('skull-bison: the plaque reads Bison alticornis / バイソン・アルティコルニス', by('skull-bison').room === 'preplab' && by('skull-bison').exhibit === 'triceratops-skull' && by('skull-bison').effect.type === 'label' && dict.en[by('skull-bison').effect.labelKey] === 'Bison alticornis' && dict.ja[by('skull-bison').effect.labelKey] === 'バイソン・アルティコルニス');
+  check('skull-bison: the look does not change', oldVariant(by('skull-bison')) === null && skull.look.old === null);
+  check('the two come after the fifteen, in order', theory.slice(-2).map((a) => a.id).join() === 'ovi-old,skull-bison');
+}
 {
   // the five of the more-theory memo: what they change, and from which night
   const by = (id) => anomalies.find((a) => a.id === id);
@@ -459,6 +474,29 @@ for (const fast of [1, 10]) {
   check('does not appear in the corridor while CAM 6 is watched', night.engine.stageOf('trex-upright') === 'absent');
   run(night, 0.25, 'triassic');
   check('appears in the corridor once you look away', night.engine.stageOf('trex-upright') === 'corridor');
+}
+{
+  // skull-bison: the plaque changes, and left alone the skull steps down and comes to the corridor
+  // (20261118-museum-23). It goes cart and all: no empty pedestal is drawn, only the plaque stays.
+  const lab = rooms.find((r) => r.id === 'preplab');
+  const skullView = (night) => viewState(lab, night.engine.activeIn('preplab'), night.engine.absentIn('preplab')).items.find((i) => i.ex.id === 'triceratops-skull');
+  const night = quietNight(8);
+  night.force('skull-bison');
+  run(night, 1, 'triassic');
+  const v0 = skullView(night);
+  check('skull-bison: the plaque reads label.bison, the skull itself stays as it is', v0.labelKey === 'label.bison' && v0.old === false && v0.gone === false);
+  setLang('en');
+  check('skull-bison: the plaque on the rail reads Bison alticornis', railHtml([v0]).includes('Bison alticornis'));
+  run(night, AT.absent, 'triassic');
+  check('skull-bison: steps down when left alone', night.engine.stageOf('skull-bison') === 'absent');
+  const v1 = skullView(night);
+  check('skull-bison: off its cart, the picture gone and no pedestal left', v1.absent && v1.gone && !showsPedestal(v1) && !exhibitHtml(v1).includes('class="pedestal"'));
+  check('skull-bison: its plaque stays on the rail', railHtml([v1]).includes(t('ex.triceratops-skull')));
+  check('a model that steps down still leaves its pedestal (not on a cart)', showsPedestal(viewState(rooms.find((r) => r.id === 'cretaceous'), [], ['trex']).items.find((i) => i.ex.id === 'trex')));
+  run(night, AT.corridor - AT.absent + 1, 'triassic');
+  check('skull-bison: comes to the corridor', night.engine.stageOf('skull-bison') === 'corridor');
+  const ex = lab.exhibits.find((e) => e.id === 'triceratops-skull');
+  check('skull-bison: its shadow is the skull picture blacked out', shadowArtHtml(ex, undefined, anomalies.find((a) => a.id === 'skull-bison')).includes('triceratops-skull.webp') && shadowArtHtml(ex, undefined, anomalies.find((a) => a.id === 'skull-bison')).includes('blackened'));
 }
 {
   // the exhibit does not leave while its own room is watched
@@ -1039,7 +1077,7 @@ section('five nights');
   check('?reset clears the save, seenPlain included', /if \(params\.reset\) storage\.clear\(\);\s*const saved = storage\.load\(\);/.test(mainSrc) && /removeItem\(KEY\)/.test(storageSrc) && /seenPlain: \[\]/.test(storageSrc));
 }
 {
-  // all fifteen theory anomalies come up at least once over five nights (a player who keeps up)
+  // every theory anomaly comes up at least once over five nights (a player who keeps up)
   const theoryIds = anomalies.filter((a) => a.kind === 'theory').map((a) => a.id);
   const playFive = (seed) => {
     const seen = new Set();
@@ -1078,10 +1116,12 @@ section('five nights');
   const short = [];
   for (let seed = 1; seed <= 10; seed++) {
     const r = playFive(seed);
-    if (r.seen.size !== 15) short.push(`seed ${seed}: ${r.seen.size} (${r.perNight.join('/')})`);
+    if (r.seen.size !== theoryIds.length) short.push(`seed ${seed}: ${r.seen.size} (${r.perNight.join('/')})`);
     if (r.states.some((st) => st !== 'cleared')) short.push(`seed ${seed}: ${r.states.join(',')}`);
   }
-  check('five nights show all fifteen theory anomalies (10 seeds)', theoryIds.length === 15 && short.length === 0, short.join(' | '));
+  check(`five nights show all ${theoryIds.length} theory anomalies (10 seeds)`, theoryIds.length === cards.length && short.length === 0, short.join(' | '));
+  const newSum = nights.reduce((s, n) => s + n.newTheory, 0);
+  check(`newTheory of the five nights adds up to the theory anomalies or more (${newSum} >= ${theoryIds.length})`, nights.length === LAST_NIGHT && newSum >= theoryIds.length, String(newSum));
   // the two Iguanodon anomalies are never out at the same time
   {
     const busy = { ...n1, scripted: [], spawnMin: 0.5, spawnMax: 0.5, maxActive: 99, theoryRatio: 1, types: [...ANOMALY_TYPES] };
@@ -1182,8 +1222,9 @@ section('five nights');
 section('archive');
 {
   const theory = anomalies.filter((a) => a.kind === 'theory');
-  check('15 cards', cards.length === 15, String(cards.length));
-  check('one card per theory anomaly', theory.every((a) => cards.some((c) => c.id === a.id)) && new Set(cards.map((c) => c.id)).size === 15);
+  check('17 cards', cards.length === 17, String(cards.length));
+  check('one card per theory anomaly', theory.every((a) => cards.some((c) => c.id === a.id)) && new Set(cards.map((c) => c.id)).size === cards.length && cards.length === theory.length);
+  check('the two new cards come after the fifteen (ovi-old 16, skull-bison 17)', cards[15].id === 'ovi-old' && cards[16].id === 'skull-bison');
   for (const c of cards) {
     const def = theory.find((a) => a.id === c.id);
     const ex = def && rooms.find((r) => r.id === def.room).exhibits.find((e) => e.id === def.exhibit);
@@ -1212,6 +1253,9 @@ section('archive');
     'mosa-fringe': [1898, 1899, 2013],
     'plateo-sprawl': [1913, 1914, 1926, 2010],
     'coelo-cannibal': [1947, 2006],
+    // 20261118-museum-23-two-more-theories
+    'ovi-old': [1924],
+    'skull-bison': [1887, 1889],
   };
   const all = [1905, 1915, 1825, 1854, 1878, 1882, 1924, 2007, 1879, 1903, 2015, 1868, 1870, 1908, 1909, 1910, 1951, 1877, 1944, 2014, 2020];
   check('the year table covers the memo list', all.every((y) => Object.values(YEARS).some((l) => l.includes(y))));
@@ -1258,6 +1302,8 @@ section('archive');
     'mosa-fringe': ['背のひだ', 'Frill'],
     'plateo-sprawl': ['がに股', 'Sprawling legs'],
     'coelo-cannibal': ['共食い', 'Cannibal'],
+    'ovi-old': ['うろこ', 'Scaly'],
+    'skull-bison': ['バイソン', 'Bison'],
   };
   const noTag = cards.filter((c) => !(c.tag && typeof c.tag.en === 'string' && c.tag.en.trim() && typeof c.tag.ja === 'string' && c.tag.ja.trim())).map((c) => c.id);
   check('every card has tag.en and tag.ja', noTag.length === 0, noTag.join(', '));
@@ -1286,10 +1332,12 @@ section('archive');
     check(`card head (${lang}): the tag beside the name`, card.includes(`<div class="card-name">${t('ex.apatosaurus')}<span class="card-tag">${cardTag(cardById('apato-skull'), lang)}</span></div>`), card.slice(0, 200));
   }
   setLang(langWas);
-  // PC: 15 rows (and the gaps) fit in the list's frame; the numbers are the ones style.css draws
+  // PC: 15 rows (and the gaps) fit in the list's frame; the numbers are the ones style.css draws.
+  // More cards (17 since 20261118-museum-23) scroll in the list's own frame (museum-20: up to 20 cards).
   const A = ARCHIVE;
   const listH = archiveListH();
-  check('PC list: 15 rows x row height + gaps <= list frame', A.rows === cards.length && A.rows * A.rowH + (A.rows - 1) * A.rowGap <= listH, `${A.rows * A.rowH + (A.rows - 1) * A.rowGap} > ${listH}`);
+  check('PC list: 15 rows x row height + gaps <= list frame', A.rows === 15 && A.rows * A.rowH + (A.rows - 1) * A.rowGap <= listH, `${A.rows * A.rowH + (A.rows - 1) * A.rowGap} > ${listH}`);
+  check('PC list: more cards than fit scroll in the list (up to 20 cards)', cards.length > A.rows && cards.length <= 20);
   check('PC list: rows about 34 px, 4 px apart', A.rowH === 34 && A.rowGap === 4);
   const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
   const rule = (sel) => ((css.match(new RegExp(`(^|\\n)${sel.replace(/[.()*>]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
@@ -2514,6 +2562,8 @@ section('ending closure');
   };
   const fullTotals = { found: 1, missed: 2, falseReports: 3, retries: 4, archiveUses: 5 };
   const arch = (n) => ({ n, total: cards.length });
+  // every card (17): counted from data/archive.js, not a fixed number
+  const ALL = cards.length;
   for (const lang of ['en', 'ja']) {
     setLang(lang);
     for (const [choice, no] of [['restore', 1], ['keep', 2], [null, 2]]) {
@@ -2595,17 +2645,17 @@ section('ending closure');
   check('night 3: the numbers of the last clear', saved.nightStats[3].found === 1 && saved.nightStats[3].falseReports === 0 && saved.nightStats[3].fails === 1, JSON.stringify(saved.nightStats[3]));
   check('the save survives JSON', JSON.stringify(dutyTotals(normalize(JSON.parse(JSON.stringify(saved))), LAST_NIGHT)) === JSON.stringify(want));
   setLang('en');
-  const sheet = dutyHtml(got, arch(15));
-  check('duty sheet shows each number', [`<dd>${want.found}</dd>`, `<dd>${want.missed}</dd>`, `<dd>${want.falseReports}</dd>`, `<dd>${want.retries}</dd>`, `<dd>${want.archiveUses}</dd>`, `<dd>15 / 15</dd>`].every((s) => sheet.includes(s)), sheet);
+  const sheet = dutyHtml(got, arch(ALL));
+  check('duty sheet shows each number', [`<dd>${want.found}</dd>`, `<dd>${want.missed}</dd>`, `<dd>${want.falseReports}</dd>`, `<dd>${want.retries}</dd>`, `<dd>${want.archiveUses}</dd>`, `<dd>${ALL} / ${ALL}</dd>`].every((s) => sheet.includes(s)), sheet);
   check('duty sheet: "Archive photos used" / 昼の記録を使った回数', sheet.includes('<dt>Archive photos used</dt><dd>7</dd>') && dict.ja['duty.archiveUses'] === '昼の記録を使った回数' && !('duty.archiveTime' in dict.en) && !('duty.archiveTime' in dict.ja));
   check('duty sheet: no plaque row without foundPlaque', !sheet.includes('Prep Lab') && (sheet.match(/class="duty-row"/g) || []).length === 6);
   {
-    const withPlaque = dutyHtml(got, arch(15), { foundPlaque: true });
+    const withPlaque = dutyHtml(got, arch(ALL), { foundPlaque: true });
     check('duty sheet: one more row with foundPlaque (en)', (withPlaque.match(/class="duty-row"/g) || []).length === 7 && withPlaque.includes('<dt>The plaque in the Prep Lab</dt><dd>read</dd>'), withPlaque);
     const viaParts = (fp) => endingParts('keep', { totals: got, archive: arch(3), lastLog, foundPlaque: fp }).find((p) => p.id === 'duty').html;
     check('ending: the plaque row only with foundPlaque', viaParts(true).includes('Prep Lab') && !viaParts(false).includes('Prep Lab') && !endingParts('keep', { totals: got, archive: arch(3), lastLog }).find((p) => p.id === 'duty').html.includes('Prep Lab'));
     setLang('ja');
-    check('duty sheet: 標本準備室の札：読んだ (ja)', dutyHtml(got, arch(15), { foundPlaque: true }).includes('<dt>標本準備室の札</dt><dd>読んだ</dd>'));
+    check('duty sheet: 標本準備室の札：読んだ (ja)', dutyHtml(got, arch(ALL), { foundPlaque: true }).includes('<dt>標本準備室の札</dt><dd>読んだ</dd>'));
     setLang('en');
   }
   check('duty sheet: no ranks', !/\b[SABC] rank|rank|評価/i.test(sheet + dict.en['duty.title'] + dict.ja['duty.title']));
@@ -2619,7 +2669,7 @@ section('ending closure');
       const s = normalize(old);
       const tot = dutyTotals(s, LAST_NIGHT);
       html = endingParts('keep', { totals: tot, archive: arch(1), lastLog }).find((p) => p.id === 'duty').html;
-      ok = Object.values(tot).every((v) => v === null) && (html.match(/<dd>—<\/dd>/g) || []).length === 5 && html.includes('<dd>1 / 15</dd>');
+      ok = Object.values(tot).every((v) => v === null) && (html.match(/<dd>—<\/dd>/g) || []).length === 5 && html.includes(`<dd>1 / ${ALL}</dd>`);
     } catch (e) {
       ok = false;
       html = e.message;
@@ -2640,32 +2690,42 @@ section('ending closure');
   }
   check('one night without numbers -> "—" (no partial sums)', dutyTotals({ nightStats: { ...saved.nightStats, 4: { fails: 1 } } }, LAST_NIGHT).found === null);
 
-  // 15 / 15: R's last entry and TRUE ENDING; 14 / 15 (or the old 10): the drawer line instead
-  check('the archive is 15 cards: true ending at 15 / 15', arch(0).total === 15);
+  // all cards (17 / 17): R's last entry and TRUE ENDING; 16 / 17, 15 / 17 (the fifteen of before) or the old 10:
+  // the drawer line instead
+  check('the archive is 17 cards: true ending at 17 / 17', arch(0).total === 17 && ALL === 17);
   for (const lang of ['en', 'ja']) {
     setLang(lang);
-    const full = endingParts('keep', { totals: want, archive: arch(15), lastLog });
-    check(`${lang} 15/15: ... duty -> one more page -> R's last entry -> TRUE ENDING -> credits`, full.map((p) => p.id).join() === 'line,common,name,duty,onemore,lastLog,true,credits', full.map((p) => p.id).join());
-    check(`${lang} 15/15: no drawer line`, !full.find((p) => p.id === 'duty').html.includes('duty-drawer'));
-    check(`${lang} 15/15: lines`, full.find((p) => p.id === 'onemore').html.includes(dict[lang]['ending.onemore']) && full.find((p) => p.id === 'true').html.includes('TRUE ENDING') && full.find((p) => p.id === 'true').html.includes(dict[lang]['ending.true.name']));
-    check(`${lang} 15/15 with the other ending too`, endingParts('restore', { totals: want, archive: arch(15), lastLog }).some((p) => p.id === 'lastLog'));
-    for (const n of [14, 10]) {
+    const full = endingParts('keep', { totals: want, archive: arch(ALL), lastLog });
+    check(`${lang} ${ALL}/${ALL}: ... duty -> one more page -> R's last entry -> TRUE ENDING -> credits`, full.map((p) => p.id).join() === 'line,common,name,duty,onemore,lastLog,true,credits', full.map((p) => p.id).join());
+    check(`${lang} ${ALL}/${ALL}: no drawer line`, !full.find((p) => p.id === 'duty').html.includes('duty-drawer'));
+    check(`${lang} ${ALL}/${ALL}: lines`, full.find((p) => p.id === 'onemore').html.includes(dict[lang]['ending.onemore']) && full.find((p) => p.id === 'true').html.includes('TRUE ENDING') && full.find((p) => p.id === 'true').html.includes(dict[lang]['ending.true.name']));
+    check(`${lang} ${ALL}/${ALL} with the other ending too`, endingParts('restore', { totals: want, archive: arch(ALL), lastLog }).some((p) => p.id === 'lastLog'));
+    for (const n of [ALL - 1, 15, 10]) {
       const short = endingParts('restore', { totals: want, archive: arch(n), lastLog });
-      check(`${lang} ${n}/15: no last entry`, short.map((p) => p.id).join() === 'line,common,name,duty,credits');
-      const drawer = { en: `There is something at the back of the drawer you have not read yet. (Archive ${n} / 15)`, ja: `引き出しの奥に、まだ読んでいない記録がある。（アーカイブ ${n} / 15）` }[lang];
-      check(`${lang} ${n}/15: the drawer line`, short.find((p) => p.id === 'duty').html.includes(`<p class="duty-drawer">${drawer}</p>`), short.find((p) => p.id === 'duty').html);
+      check(`${lang} ${n}/${ALL}: no last entry`, short.map((p) => p.id).join() === 'line,common,name,duty,credits');
+      const drawer = { en: `There is something at the back of the drawer you have not read yet. (Archive ${n} / ${ALL})`, ja: `引き出しの奥に、まだ読んでいない記録がある。（アーカイブ ${n} / ${ALL}）` }[lang];
+      check(`${lang} ${n}/${ALL}: the drawer line`, short.find((p) => p.id === 'duty').html.includes(`<p class="duty-drawer">${drawer}</p>`), short.find((p) => p.id === 'duty').html);
     }
   }
   {
-    // a save that saw the true ending with the ten cards of before: the marks stay, the archive reads 10 / 15
+    // a save that opened the fifteen cards of before: 15 / 17, no true ending until the two new ones are opened too
+    const fifteen = cards.slice(0, 15).map((c) => c.id);
+    const s15 = normalize({ cards: fifteen, endings: ['keep'] });
+    const n = cards.filter((c) => s15.cards.includes(c.id)).length;
+    check('save with the fifteen of before: archive 15 / 17', n === 15 && dict.ja['archive.count'].replace('{total}', cards.length).replace('{n}', n) === '17枚中 15 枚');
+    check('save with the fifteen of before: no true ending yet', !endingParts('keep', { totals: want, archive: { n, total: cards.length }, lastLog }).some((p) => p.id === 'lastLog'));
+    check('title: アーカイブ（15/17）', dict.ja['title.archive'].replace('{n}', n).replace('{total}', cards.length) === 'アーカイブ（15/17）');
+  }
+  {
+    // a save that saw the true ending with the ten cards of before: the marks stay, the archive reads 10 / 17
     const tenIds = ['trex-upright', 'iguanodon-horn', 'raptor-scaly', 'bronto-label', 'elasmo-head', 'diplo-sprawl', 'brachio-swamp', 'stego-flat', 'spino-upright', 'ovi-label'];
     const old = normalize(JSON.parse(JSON.stringify({ cards: tenIds, endings: ['restore'], trueEnding: true })));
     setLang('ja');
     check('old 10/10 save: TRUE ENDING mark kept', old.trueEnding === true && endingMarksHtml(old.endings, old.trueEnding).includes('TRUE ENDING'));
     check('old 10/10 save: R の最後の記録 still in the archive', /R の最後の記録<\/span><\/button>$/.test(archiveListHtml(cards, old.cards, old.trueEnding ? lastLog : null)));
     const n = cards.filter((c) => old.cards.includes(c.id)).length;
-    check('old 10/10 save: archive 10 / 15', n === 10 && dict.ja['archive.count'].replace('{total}', cards.length).replace('{n}', n) === '15枚中 10 枚');
-    check('old 10/10 save: night 5 again -> no true ending at 10 / 15', !endingParts('keep', { totals: want, archive: { n, total: cards.length }, lastLog }).some((p) => p.id === 'lastLog'));
+    check('old 10/10 save: archive 10 / 17', n === 10 && dict.ja['archive.count'].replace('{total}', cards.length).replace('{n}', n) === '17枚中 10 枚');
+    check('old 10/10 save: night 5 again -> no true ending at 10 / 17', !endingParts('keep', { totals: want, archive: { n, total: cards.length }, lastLog }).some((p) => p.id === 'lastLog'));
   }
   check('one more page (memo)', dict.ja['ending.onemore'] === '引き出しの奥に、もう1枚あった。' && dict.en['ending.onemore'] === 'There was one more page at the back of the drawer.');
 
@@ -2725,13 +2785,15 @@ section('ending closure');
     return { s, done, seenAt, shown };
   };
   setLang('ja');
-  const p10 = playThrough(arch(15));
-  check('15/15 played through: ends once', p10.done === 1 && p10.shown.length === 8, String(p10.shown.length));
-  check('15/15: remembered when the last entry shows', p10.s.trueEnding === true && p10.seenAt === 5 &&p10.shown[5].includes('最後の記録。'), String(p10.seenAt));
+  const p10 = playThrough(arch(ALL));
+  check(`${ALL}/${ALL} played through: ends once`, p10.done === 1 && p10.shown.length === 8, String(p10.shown.length));
+  check(`${ALL}/${ALL}: remembered when the last entry shows`, p10.s.trueEnding === true && p10.seenAt === 5 &&p10.shown[5].includes('最後の記録。'), String(p10.seenAt));
   check('after it: R の最後の記録 at the end of the archive', /R の最後の記録<\/span><\/button>$/.test(archiveListHtml(cards, p10.s.cards, p10.s.trueEnding ? lastLog : null)));
   check('after it: TRUE ENDING on the title', endingMarksHtml(p10.s.endings, p10.s.trueEnding).includes('TRUE ENDING'));
   const p9 = playThrough(arch(10));
-  check('10/15 played through: nothing remembered', p9.done === 1 && p9.s.trueEnding === false && p9.seenAt === null && p9.shown.length === 5);
+  check(`10/${ALL} played through: nothing remembered`, p9.done === 1 && p9.s.trueEnding === false && p9.seenAt === null && p9.shown.length === 5);
+  const p16 = playThrough(arch(ALL - 1));
+  check(`${ALL - 1}/${ALL} played through: no true ending (one card short)`, p16.done === 1 && p16.s.trueEnding === false && p16.seenAt === null && p16.shown.length === 5);
   check('before it: no last entry in the archive', !archiveListHtml(cards, p9.s.cards, null).includes('R の最後の記録'));
   check('before it: no TRUE ENDING on the title', !endingMarksHtml(['keep'], false).includes('TRUE ENDING'));
   const marks = endingMarksHtml(['keep'], false);
@@ -2788,18 +2850,25 @@ const pcRailText = () => {
     setLang(lang);
     for (const room of rooms.filter((r) => !r.corridor)) {
       // the kinds of memo 22 (swap, upside, footprints, figure) came later: not part of the print
-      const mine = anomalies.filter((a) => a.room === room.id && a.exhibit && !NEW_TYPES.includes(a.effect.type));
+      // nor the two theories of memo 23 (ovi-old, skull-bison). The skull that left its cart is drawn as before memo 23
+      // (with a pedestal; since then it takes the cart with it, see 'skull-bison: off its cart')
+      const later = ['ovi-old', 'skull-bison'];
+      const mine = anomalies.filter((a) => a.room === room.id && a.exhibit && !NEW_TYPES.includes(a.effect.type) && !later.includes(a.id));
       const states = [[], ...mine.map((a) => [a]), mine.filter((a) => a.effect.type === 'duplicate')];
       const extra = guard.filter((g) => g.room === room.id).map((g) => g.ex);
       for (const defs of states) for (const ex of [[], extra]) s += sceneHtml(viewState(room, defs, [], ex).items);
-      for (const e of room.exhibits) s += sceneHtml(viewState(room, [], [e.id]).items);
+      const asBefore = { ...room, exhibits: room.exhibits.map(({ cart, ...e }) => e) };
+      for (const e of room.exhibits) s += sceneHtml(viewState(asBefore, [], [e.id]).items);
     }
   }
   setLang(langWas);
   // the cut wires of a hung model that came down (added later) are not part of the rail: left out of the print
   return s.split('<div class="cut-wires"><i></i><i></i></div>').join('');
 };
-const PC_RAIL_PRINT = 'ad28c8e9'; // taken before the touch layout was added
+// Taken before the touch layout was added ('ad28c8e9'), retaken once in 20261118-museum-23: the Prep Lab rail keeps
+// room for the skull's new plaque text (Bison alticornis / バイソン・アルティコルニス, wider than its name), so its
+// slot is wider. With that text cut to one letter the print is 'ad28c8e9' again: nothing else changed.
+const PC_RAIL_PRINT = 'ce49cab1';
 const PC_SIDE_PRINT = '1130b60b'; // the side panel markup of Monitor.build(), moved as it was into sideHtml()
 check('PC (no touch): plaque rail and wall plaque exactly as before', fingerprint(pcRailText()) === PC_RAIL_PRINT, fingerprint(pcRailText()));
 {
@@ -3000,8 +3069,11 @@ check('PC (no touch): plaque rail and wall plaque exactly as before', fingerprin
 const node = () => ({ addEventListener() {}, classList: { add() {}, remove() {}, toggle() {} } });
 const stubEl = () => ({ innerHTML: '', querySelector: () => node(), querySelectorAll: () => [], addEventListener() {}, removeEventListener() {} });
 const noop = () => {};
+// The PC print of the title (PC_SCREENS_PRINT) was taken with 15 cards ("Archive (n/15)"): the title states keep
+// that number, so the print checks the markup, not the card count (17 since 20261118-museum-23)
+const PRINT_CARDS = 15;
 const titleOpts = (o) => ({
-  lang: getLang(), sound: null, volume: 1, reduceScare: false, clearedNight: 0, startNight: 1, nights: [1], cards: [], cardTotal: 15, endings: [], trueEnding: false,
+  lang: getLang(), sound: null, volume: 1, reduceScare: false, clearedNight: 0, startNight: 1, nights: [1], cards: [], cardTotal: PRINT_CARDS, endings: [], trueEnding: false,
   onPickNight: noop, onArchive: noop, onStart: noop, onLang: noop, onSound: noop, onVolume: noop, onReduceScare: noop, ...o,
 });
 // every title the game can show: before / after choosing the sound, first night / later nights, endings seen
@@ -3010,7 +3082,7 @@ const TITLE_STATES = [
   { name: 'sound on', o: { sound: 'on' } },
   { name: 'sound off', o: { sound: 'off' } },
   { name: 'sound on, night 3 of 3 open, endings', o: { sound: 'on', volume: 2, reduceScare: true, clearedNight: 2, startNight: 3, nights: [1, 2, 3], cards: cards.slice(0, 7), endings: ['restore'] } },
-  { name: 'sound on, all 5 nights, both endings + true', o: { sound: 'on', clearedNight: 5, startNight: 5, nights: [1, 2, 3, 4, 5], cards: cards.slice(), endings: ['restore', 'keep'], trueEnding: true } },
+  { name: 'sound on, all 5 nights, both endings + true', o: { sound: 'on', clearedNight: 5, startNight: 5, nights: [1, 2, 3, 4, 5], cards: cards.slice(0, PRINT_CARDS), endings: ['restore', 'keep'], trueEnding: true } },
   { name: 'no sound yet, night 2 open', o: { clearedNight: 1, startNight: 2, nights: [1, 2] } },
 ];
 const titleHtml = (o) => {
@@ -3270,7 +3342,7 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
   const dbad = [];
   for (const lang of ['en', 'ja']) {
     setLang(lang);
-    const duty = 22 + 26 + I.head + 6 * (24 * 1.3 + 14 + 1) + 22 + linesIn(t('ending.drawer', { n: 14, total: 15 }), 22, 900) * 22 * 1.5;
+    const duty = 22 + 26 + I.head + 6 * (24 * 1.3 + 14 + 1) + 22 + linesIn(t('ending.drawer', { n: cards.length - 1, total: cards.length }), 22, 900) * 22 * 1.5;
     if (!(duty <= H)) dbad.push(`${lang} duty ${duty}`);
     const clear = 24 * 2 + 60 * 1.3 + 24 * 1.3 + 26 + 3 * 24 * 1.7 + 84 + 4 * 16;
     if (!(clear <= H)) dbad.push(`${lang} clear ${clear}`);

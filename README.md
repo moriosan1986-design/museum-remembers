@@ -5,8 +5,8 @@ A night-shift horror game: watch the security cameras of a dinosaur museum and r
 Made for **GitHub Game Off 2026** (theme: **SHIFT**).
 
 - Five nights, each harder than the one before, with a page of the security log at the start of each night.
-- 15 old-theory anomalies: exhibits go back to how they were once reconstructed (the Iguanodon has two: the nose horn, and the kangaroo stance).
-- Theory archive: fixing an old-theory exhibit opens its card (what was believed, when, and why it changed). Opening all 15 leads to the true ending.
+- 17 old-theory anomalies: exhibits go back to how they were once reconstructed (the Iguanodon has two: the nose horn, and the kangaroo stance).
+- Theory archive: fixing an old-theory exhibit opens its card (what was believed, when, and why it changed). Opening all 17 leads to the true ending.
 - Two endings, and a true ending beyond them: night 5 ends with a choice about a shape no restoration ever had, then your duty record for the five nights.
 
 ## How to play

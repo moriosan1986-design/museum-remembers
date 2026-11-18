@@ -9,7 +9,8 @@
 //   maxActive           : max unresolved anomalies at the same time (every stage counts)
 //   theoryRatio         : chance (0-1) that a new anomaly is a 'theory' one
 //   newTheory           : this night shows at least this many 'theory' anomalies never seen in earlier
-//                         nights (while there are any left), so five nights meet all fifteen
+//                         nights (while there are any left). The five nights add up to at least the number
+//                         of theory anomalies (3 + 3 + 4 + 4 + 3 = 17), so five nights meet them all
 //   newKinds            : null, or { count, types }: this night shows at least count anomalies of these kinds (the
 //                         newest ones, NEW_TYPES), after the new theory ones; a kind not shown tonight comes first
 //   absentAfter         : seconds a 'theory' anomaly stays unreported before the exhibit leaves its pedestal
@@ -97,6 +98,7 @@ export const nights = [
     spawnMin: 11,
     spawnMax: 17,
     maxActive: 4,
+    newTheory: 4,
     absentAfter: 20,
     corridorAfter: 10,
     doorAfter: 8,
@@ -113,6 +115,7 @@ export const nights = [
     spawnMax: 15,
     maxActive: 4,
     theoryRatio: 0.6,
+    newTheory: 4,
     absentAfter: 18,
     corridorAfter: 9,
     doorAfter: 7,

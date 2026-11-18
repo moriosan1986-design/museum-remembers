@@ -37,7 +37,7 @@ export const MARK_TYPES = ['prints', 'intruder'];
 const MOVER_TYPES = ['duplicate', 'swap'];
 
 export const anomalies = [
-  // --- theory (15) ---
+  // --- theory (17) ---
   { id: 'trex-upright', room: 'cretaceous', exhibit: 'trex', kind: 'theory', effect: { type: 'old' } },
   { id: 'iguanodon-horn', room: 'cretaceous', exhibit: 'iguanodon', kind: 'theory', effect: { type: 'old' } },
   { id: 'iguanodon-kangaroo', room: 'cretaceous', exhibit: 'iguanodon', kind: 'theory', effect: { type: 'old', variant: 'old2' } },
@@ -53,6 +53,8 @@ export const anomalies = [
   { id: 'mosa-fringe', room: 'seasky', exhibit: 'mosasaurus', kind: 'theory', effect: { type: 'old' } },
   { id: 'plateo-sprawl', room: 'triassic', exhibit: 'plateosaurus', kind: 'theory', effect: { type: 'old' } },
   { id: 'coelo-cannibal', room: 'triassic', exhibit: 'coelophysis', kind: 'theory', effect: { type: 'label', labelKey: 'label.cannibal' } },
+  { id: 'ovi-old', room: 'cretaceous', exhibit: 'oviraptor', kind: 'theory', effect: { type: 'old' } },
+  { id: 'skull-bison', room: 'preplab', exhibit: 'triceratops-skull', kind: 'theory', effect: { type: 'label', labelKey: 'label.bison' } },
 
   // --- plain: Triassic Hall ---
   { id: 'coelo-flip', room: 'triassic', exhibit: 'coelophysis', kind: 'plain', effect: { type: 'flip' } },
