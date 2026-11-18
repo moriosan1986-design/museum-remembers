@@ -437,9 +437,11 @@ export function sceneHtml(items) {
 //   TRAIL : footprints. count prints from trail start to end, each len x wid px (3 toes, pointing the way it
 //           walked), left / right feet side px off the line, nearer ones a little bigger (near), the box pad px
 //           around them (the whole row takes clicks, one band).
-//   FIGURE: someone standing. h: height, share of the feed height; ratio: width / height.
+//   FIGURE: someone standing. h: height, share of the feed height; ratio: width / height. hitFoot: share of its
+//           height at the feet that takes no clicks (the feet may reach into the clickable box of a model in
+//           front; the rest of the figure must not). The drawn box (box) is the whole figure; hit is what is checked.
 export const TRAIL = { count: 7, len: 13, wid: 10, side: 4.5, near: 1.25, pad: 4 };
-export const FIGURE = { h: 0.2, ratio: 0.36 };
+export const FIGURE = { h: 0.2, ratio: 0.36, hitFoot: 0.15 };
 const PRINT_SHAPE =
   '<ellipse cx="-3.6" cy="0" rx="2.7" ry="2.2"/>' +
   '<path d="M-1.6 -0.7 L5.2 -4.4 M-1.2 0 L6.5 0 M-1.6 0.7 L5.2 4.4"/>';
@@ -448,7 +450,8 @@ const FIGURE_SHAPE =
   '<path d="M18 17 C11 17 6 19.5 5 25 L3 52 C3 55 6 55 7 52 L9 34 L10 58 L10.5 97 C10.5 100 16 100 16.5 97 L18 62 ' +
   'L19.5 97 C20 100 25.5 100 25.5 97 L26 58 L27 34 L29 52 C30 55 33 55 33 52 L31 25 C30 19.5 25 17 18 17 Z"/>';
 
-// Where a footprints / figure anomaly is drawn, in feed pixels: { type, hit, prints? }
+// Where a footprints / figure anomaly is drawn, in feed pixels: { type, box, hit, prints? }
+//   box: the element (the footprints: the same as hit; the figure: the whole person, hit is its upper part)
 //   prints: [{ x, y, scale }] centre of each print; angle: the way it walked (degrees)
 export function markLayout(def) {
   const fx = def.effect;
@@ -475,13 +478,14 @@ export function markLayout(def) {
       y0: Math.min(...prints.map((p) => p.y - r(p))),
       y1: Math.max(...prints.map((p) => p.y + r(p))),
     };
-    return { type: 'prints', hit, prints, angle: (ang * 180) / Math.PI };
+    return { type: 'prints', box: hit, hit, prints, angle: (ang * 180) / Math.PI };
   }
   const h = FIGURE.h * FEED.h;
   const w = h * FIGURE.ratio;
   const cx = (fx.x / 100) * FEED.w;
   const bottom = (fx.y / 100) * FEED.h;
-  return { type: 'intruder', hit: { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom } };
+  const box = { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom };
+  return { type: 'intruder', box, hit: { ...box, y1: bottom - h * FIGURE.hitFoot } };
 }
 
 // The footprints / figures of a view (viewState().marks). Under every model (on the floor / far back).
@@ -489,7 +493,7 @@ export function marksHtml(marks) {
   return marks
     .map((def) => {
       const l = markLayout(def);
-      const { hit } = l;
+      const hit = l.box;
       const w = hit.x1 - hit.x0;
       const h = hit.y1 - hit.y0;
       const box = `left:${r1(hit.x0)}px;top:${r1(hit.y0)}px;width:${r1(w)}px;height:${r1(h)}px`;
@@ -500,7 +504,9 @@ export function marksHtml(marks) {
           .join('');
         return `<div class="extra prints" data-ex="${id}" style="${box}"><svg viewBox="0 0 ${r1(w)} ${r1(h)}" aria-hidden="true">${prints}</svg></div>`;
       }
-      return `<div class="extra intruder" data-ex="${id}" style="${box}"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">${FIGURE_SHAPE}</svg></div>`;
+      // only .hit takes clicks (the box less its feet, FIGURE.hitFoot)
+      const hitH = `height:${r1(l.hit.y1 - l.hit.y0)}px`;
+      return `<div class="extra intruder" data-ex="${id}" style="${box}"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">${FIGURE_SHAPE}</svg><i class="hit" style="${hitH}"></i></div>`;
     })
     .join('');
 }

@@ -156,10 +156,35 @@ button { font: inherit; color: inherit; }
 .extra.prints svg { filter: blur(0.4px); }
 .extra.prints ellipse { fill: rgba(150, 178, 166, 0.2); }
 .extra.prints path { fill: none; stroke: rgba(150, 178, 166, 0.24); stroke-width: 1.7; stroke-linecap: round; }
-/* not black: only a little darker than what is behind it */
-.extra.intruder svg { fill: #030505; opacity: 0.34; filter: blur(0.8px); }
+/* someone standing (20261118-museum-29): darker than what is behind it, dark enough to notice when looked at,
+   with a faint grey-green edge (1px outside the shape) so the head, shoulders, arms and legs read on a dark wall.
+   Only .hit takes clicks: the feet (FIGURE.hitFoot) may be behind the edge of a model's clickable box.
+   Tuned on screen: these numbers only. */
+.extra.intruder {
+  --intruder-opacity: 0.6;
+  --intruder-hover: 0.75;
+  --intruder-blur: 0.5px;
+  --intruder-rim: rgba(150, 178, 166, 0.18);
+  --intruder-rim-w: 1px;
+  pointer-events: none;
+}
+.extra.intruder .hit { position: absolute; left: 0; right: 0; top: 0; pointer-events: auto; }
+.extra.intruder svg {
+  fill: #030505;
+  fill-opacity: var(--intruder-opacity);
+  stroke: var(--intruder-rim);
+  stroke-width: calc(var(--intruder-rim-w) * 2); /* half of it under the fill: paint-order */
+  paint-order: stroke;
+  filter: blur(var(--intruder-blur));
+  animation: intruder-breath 6s ease-in-out infinite;
+}
+.extra.intruder svg * { vector-effect: non-scaling-stroke; }
+/* breathing: 1px up and down, very slowly (the figure itself stays where it stands) */
+@keyframes intruder-breath { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-1px); } }
+.reduce-scare .extra.intruder svg { animation: none; }
+@media (prefers-reduced-motion: reduce) { .extra.intruder svg { animation: none; } }
 @media (hover: hover) { .extra.prints:hover svg { filter: brightness(1.6); } }
-@media (hover: hover) { .extra.intruder:hover svg { opacity: 0.5; } }
+@media (hover: hover) { .extra.intruder:hover svg { fill-opacity: var(--intruder-hover); } }
 .figure.gone { visibility: hidden; }
 .room-bg { position: absolute; inset: 0; background-size: cover; background-position: center; }
 

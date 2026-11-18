@@ -2520,12 +2520,34 @@ section('new kinds');
       check(`${def.id}: three toes and a heel per print`, (marksHtml([def]).match(/<ellipse /g) || []).length === l.prints.length && (marksHtml([def]).match(/<path /g) || []).length === l.prints.length);
     }
     for (const def of marks.filter((a) => a.effect.type === 'intruder')) {
-      const { hit } = markLayout(def);
-      check(`${def.id}: about 20 % of the feed tall`, Math.abs(hit.y1 - hit.y0 - 0.2 * FEED.h) < 1e-6 && FIGURE.h === 0.2);
+      const { box, hit } = markLayout(def);
+      check(`${def.id}: about 20 % of the feed tall`, Math.abs(box.y1 - box.y0 - 0.2 * FEED.h) < 1e-6 && FIGURE.h === 0.2);
+      // 20261118-museum-29: standing on the floor at the back, not up on a balcony / the ceiling
+      check(`${def.id}: feet 62-78 % down the feed (on the floor at the back)`, box.y1 >= 0.62 * FEED.h && box.y1 <= 0.78 * FEED.h, `${((box.y1 / FEED.h) * 100).toFixed(1)} %`);
+      check(`${def.id}: its top below 35 % of the feed (not on a balcony / the ceiling)`, box.y0 > 0.35 * FEED.h, `${((box.y0 / FEED.h) * 100).toFixed(1)} %`);
+      check(`${def.id}: clickable from the head down to the feet (only the feet left out)`, hit.y0 === box.y0 && hit.x0 === box.x0 && hit.x1 === box.x1 && hit.y1 < box.y1 && hit.y1 - hit.y0 >= 0.8 * (box.y1 - box.y0));
+      const html = marksHtml([def]);
+      check(`${def.id}: drawn whole, the click box inside it`, html.includes(`height:${Math.round((box.y1 - box.y0) * 10) / 10}px`) && html.includes(`<i class="hit" style="height:${Math.round((hit.y1 - hit.y0) * 10) / 10}px">`));
     }
+    check('the figure: a person (head, shoulders, two arms, two legs)', /<ellipse [^>]*\/>/.test(marksHtml([by('preplab-intruder')])) && /L3 52[^"]*L29 52/.test(marksHtml([by('preplab-intruder')])) && /L10\.5 97[^"]*L19\.5 97/.test(marksHtml([by('preplab-intruder')])));
+    check('the prep lab figure stays in front of the shelves', by('preplab-intruder').effect.x === 39 && by('preplab-intruder').effect.y === 67.5);
     const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
-    check('marks css: under every model, pressable, the figure faint (not black)', /\.extra \{ position: absolute; z-index: 1; cursor: pointer; \}/.test(css) && /\.extra\.intruder svg \{ fill: #030505; opacity: 0\.34;/.test(css) && /\.extra\.prints ellipse \{ fill: rgba\(150, 178, 166/.test(css));
-    check('marks: no animation (they never move)', !/\.extra[^{]*\{[^}]*animation/.test(css));
+    check('marks css: under every model, pressable, the figure darker than behind it', /\.extra \{ position: absolute; z-index: 1; cursor: pointer; \}/.test(css) && /\.extra\.intruder svg \{\s*fill: #030505;\s*fill-opacity: var\(--intruder-opacity\);/.test(css) && /\.extra\.prints ellipse \{ fill: rgba\(150, 178, 166/.test(css));
+    {
+      // 20261118-museum-29: its numbers in one place (CSS variables), tuned on screen
+      const v = (name) => (css.match(new RegExp(`--intruder-${name}: ([^;]+);`)) || [])[1];
+      const op = parseFloat(v('opacity'));
+      check('the figure: opacity 0.5 or more (it can be noticed)', op >= 0.5 && op < 1, v('opacity'));
+      check('the figure: lighter on hover', parseFloat(v('hover')) > op && /\.extra\.intruder:hover svg \{ fill-opacity: var\(--intruder-hover\); \}/.test(css));
+      check('the figure: blurred less than before (under 0.8px)', parseFloat(v('blur')) > 0 && parseFloat(v('blur')) < 0.8 && /filter: blur\(var\(--intruder-blur\)\)/.test(css));
+      const rim = (v('rim') || '').match(/rgba\((\d+), (\d+), (\d+), ([\d.]+)\)/);
+      check('the figure: a faint light grey-green edge, 1px (does not glow)', !!rim && +rim[2] > +rim[1] && +rim[4] > 0 && +rim[4] <= 0.25 && v('rim-w') === '1px' && /stroke: var\(--intruder-rim\)/.test(css) && /paint-order: stroke/.test(css), v('rim'));
+      check('the figure: only its click box takes clicks', /\.extra\.intruder \{[^}]*pointer-events: none;/.test(css) && /\.extra\.intruder \.hit \{[^}]*pointer-events: auto;/.test(css));
+      const breath = css.match(/@keyframes intruder-breath \{([^@]*?\})\s*\}/);
+      check('the figure: breathes, 1px, every 6 s (only that)', /\.extra\.intruder svg \{[^}]*animation: intruder-breath 6s /.test(css) && !!breath && /translateY\(-1px\)/.test(breath[1]) && !/translateY\(-?[2-9]/.test(breath[1]) && !/translateX|scale|rotate|opacity/.test(breath[1]));
+      check('the figure: still with reduced motion and with "reduce jump scares"', /\.reduce-scare \.extra\.intruder svg \{ animation: none; \}/.test(css) && /prefers-reduced-motion: reduce\)\s*\{\s*\.extra\.intruder svg \{ animation: none; \}/.test(css));
+    }
+    check('marks: no animation but the breathing of the figure (they never move)', !/\.extra[^{]*\{[^}]*animation(?!: (none|intruder-breath 6s ))/.test(css));
     check('title ending marks: not placed absolutely (20261118-museum-26)', !/(^|\})\s*\.mark\s*\{[^}]*position/.test(css));
   }
   {
