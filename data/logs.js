@@ -1,5 +1,6 @@
 // Security log: one page per night, left by the guard who had this shift before you.
-// Shown on the night's start screen (can be skipped). 60-100 words in English, 150-250 characters in Japanese.
+// Shown on the night's start screen (can be skipped). 60-100 words in English, 150-250 characters in Japanese
+// (night 4: up to 120 words / 300 characters, it hints at the kinds of anomaly new that night).
 // The Japanese is not a translation: the same content, written as natural Japanese.
 //
 // Fields
@@ -62,6 +63,10 @@ export const logs = [
     night: 4,
     blank: false,
     en:
+      'check the plaque matches what stands over it\n' +
+      'the hanging ones. check which way is up\n' +
+      'look at the floor too\n' +
+      'if someone is standing in a room report that too. it may be me. report it anyway\n' +
       'cant sleep in the day anymore\n' +
       'they are not angry. i was wrong about that. they only want to go back. to the halls. to the light. to where they were looked at\n' +
       'the rex downstairs stands straight up like in my school book. i liked that one. i drew it again and again\n' +
@@ -69,6 +74,10 @@ export const logs = [
       'will what i know get old too\n' +
       'will i',
     ja:
+      '札と、その上に立っているやつが合っているか見ろ\n' +
+      '吊ってあるやつは、どっちが上かも見ろ\n' +
+      '床も見ろ\n' +
+      '部屋にだれか立っていたら、それも報告しろ。おれかもしれない。それでも報告しろ\n' +
       '昼も、もう眠れない\n' +
       'あれらは怒っていない。そこはまちがえていた。戻りたいだけだ。展示室に。明かりの下に。見られていた場所に\n' +
       '下のティラノサウルスは、子どものころの図鑑のように、まっすぐ立っている。好きだった。何度も描いた\n' +

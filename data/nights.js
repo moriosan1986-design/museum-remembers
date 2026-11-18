@@ -10,6 +10,8 @@
 //   theoryRatio         : chance (0-1) that a new anomaly is a 'theory' one
 //   newTheory           : this night shows at least this many 'theory' anomalies never seen in earlier
 //                         nights (while there are any left), so five nights meet all fifteen
+//   newKinds            : null, or { count, types }: this night shows at least count anomalies of these kinds (the
+//                         newest ones, NEW_TYPES), after the new theory ones; a kind not shown tonight comes first
 //   absentAfter         : seconds a 'theory' anomaly stays unreported before the exhibit leaves its pedestal
 //   corridorAfter       : seconds after that until it stands at the end of the corridor (CAM 6)
 //   doorAfter           : seconds after that until it is at the door (does not run while CAM 6 is watched)
@@ -41,7 +43,10 @@ export const NIGHT_SECONDS = 120;
 export const LAST_NIGHT = 5;
 
 // Every kind of anomaly, in the order they are listed to the player
-export const ANOMALY_TYPES = ['old', 'duplicate', 'vanish', 'label', 'dark', 'flip'];
+export const ANOMALY_TYPES = ['old', 'duplicate', 'vanish', 'label', 'dark', 'flip', 'swap', 'upside', 'prints', 'intruder'];
+// The kinds of nights 1-3, and the newest ones (night 4: swap / upside / prints, night 5: intruder too)
+const FIRST_TYPES = ['old', 'duplicate', 'vanish', 'label', 'dark', 'flip'];
+export const NEW_TYPES = ['swap', 'upside', 'prints', 'intruder'];
 
 const night1 = {
   night: 1,
@@ -50,6 +55,7 @@ const night1 = {
   maxActive: 3,
   theoryRatio: 0.5,
   newTheory: 3,
+  newKinds: null,
   absentAfter: 25,
   corridorAfter: 12,
   doorAfter: 10,
@@ -95,7 +101,7 @@ export const nights = [
     corridorAfter: 10,
     doorAfter: 8,
     failAfter: 5,
-    types: [...ANOMALY_TYPES],
+    types: [...FIRST_TYPES],
     noise: { everyMin: 12, everyMax: 25, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 40, everyMax: 60, durMin: 3, durMax: 5 },
   },
@@ -111,7 +117,9 @@ export const nights = [
     corridorAfter: 9,
     doorAfter: 7,
     failAfter: 5,
-    types: [...ANOMALY_TYPES],
+    // new: things out of place (swap), upside down, footprints
+    types: [...FIRST_TYPES, 'swap', 'upside', 'prints'],
+    newKinds: { count: 2, types: ['swap', 'upside', 'prints'] },
     noise: { everyMin: 12, everyMax: 25, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 25, everyMax: 45, durMin: 3, durMax: 6 },
   },
@@ -127,7 +135,9 @@ export const nights = [
     corridorAfter: 8,
     doorAfter: 7,
     failAfter: 5,
+    // new: someone standing in a room
     types: [...ANOMALY_TYPES],
+    newKinds: { count: 2, types: [...NEW_TYPES] },
     noise: { everyMin: 8, everyMax: 16, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 25, everyMax: 45, durMin: 3, durMax: 6 },
     fixtures: [

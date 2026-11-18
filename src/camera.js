@@ -1,7 +1,7 @@
 // Monitor screen: the camera feed (room + exhibits + CCTV look) and the side panel.
 
 import { t, dict, getLang } from './i18n.js';
-import { anomalies, oldVariant } from '../data/anomalies.js';
+import { anomalies, oldVariant, reportedBy, MARK_TYPES } from '../data/anomalies.js';
 import { silhouetteSvg, VIEW_W, VIEW_H } from './silhouettes.js';
 import { art, hasNow, hasOld, hasRoom, exhibitSrc, roomSrc } from '../data/art-manifest.js';
 import { SHADOW } from './anomaly-engine.js';
@@ -24,29 +24,43 @@ export const DAWN_SOON = 20;
 // absentIds: exhibits that left their pedestal (pedestal and plaque stay, figure gone)
 // extra    : fixed things of this night in the room (data/nights.js fixtures)
 // unknown  : { exhibit, look } the night 5 finale shape, or null
+// Returns { dark, items, missing, marks }. marks: the footprints / figure anomalies of the room (drawn by marksHtml).
+// A swapped model stands where the other one stood (dx / dy, its depth too); its plaque stays (swapped: true).
 export function viewState(room, activeDefs, absentIds = [], extra = [], unknown = null) {
   const dark = activeDefs.some((d) => d.effect.type === 'dark');
   const items = [];
   for (const ex of [...room.exhibits, ...extra]) {
     const absent = absentIds.includes(ex.id);
-    const def = absent ? null : activeDefs.find((d) => d.exhibit === ex.id);
+    const def = absent ? null : activeDefs.find((d) => reportedBy(d, ex.id));
     const fx = def ? def.effect : { type: 'none' };
+    let dx = 0;
+    let dy = 0;
+    if (fx.type === 'swap') {
+      const other = room.exhibits.find((e) => e.id === (def.exhibit === ex.id ? fx.with : def.exhibit));
+      if (other) {
+        dx = other.x - ex.x;
+        dy = other.y - ex.y;
+      }
+    }
     const base = {
       ex,
       unknownLook: unknown && unknown.exhibit === ex.id ? unknown.look : null,
       old: fx.type === 'old',
       variant: oldVariant(def) || 'old', // which old look ('old' / 'old2'), used when old is true
       flip: fx.type === 'flip',
+      upside: fx.type === 'upside',
       gone: fx.type === 'vanish' || absent,
       absent,
-      dx: 0,
-      dy: 0,
+      dx,
+      dy,
+      swapped: fx.type === 'swap',
       labelKey: fx.type === 'label' ? fx.labelKey : ex.nameKey,
     };
     items.push(base);
     if (fx.type === 'duplicate') items.push({ ...base, dx: fx.dx || 10, copy: true });
   }
-  return { dark, items, missing: absentIds.length > 0 };
+  const marks = activeDefs.filter((d) => MARK_TYPES.includes(d.effect.type));
+  return { dark, items, missing: absentIds.length > 0, marks };
 }
 
 // Where the figure stands on the corridor camera: far end (corridor) or filling the frame (door)
@@ -138,7 +152,8 @@ export const TOUCH = {
   title: { pad: 16, gap: 12, name: 64, nameLine: 72, tag: 28, prompt: 28, start: 96, row: 84, marks: 28, notice: 24, foot: 20, pairGap: 40 },
   pause: { pad: 24, gap: 12, colGap: 48, h2: 52, row: 84, seed: 20, rulesW: 640, wrap: 2,
     board: { padY: 12, padX: 22, border: 1, title: 30, titleBelow: 16, ruleFont: 22, rule: 32, indent: 1.6, listBelow: 8, controlsAbove: 7, controlFont: 18, control: 26 } },
-  intro: { pad: 24, gap: 18, night: 52, pageW: 920, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 34, begin: 84 },
+  //   intro: pageW 1000 / line 30 since night 4's log got four more lines (it still fits without scrolling).
+  intro: { pad: 24, gap: 18, night: 52, pageW: 1000, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 30, begin: 84 },
   lastLog: { w: 1100, padY: 36, padX: 80, head: 34, font: 22, line: 30 },
   screenH: 720,
 };
@@ -222,7 +237,8 @@ export function exhibitLayout(it, m = art) {
     const plaque = wallPlaqueBox(it);
     return { figure: null, hit: plaque, plaque, body: plaque, z };
   }
-  const anchor = { x: cx, y: bottom };
+  // a swapped model stands elsewhere, but its plaque's leader line still ends where it belongs
+  const anchor = it.swapped ? { x: (ex.x / 100) * FEED.w, y: (ex.y / 100) * FEED.h } : { x: cx, y: bottom };
   const fa = figureArt(ex, it, m);
   const ped = showsPedestal(it, m) && fa.kind !== 'art' ? PEDESTAL_H : 0; // on art it overlaps the picture
   if (fa.kind === 'art') {
@@ -320,8 +336,8 @@ export function railHtml(items, m = art) {
   );
 }
 
-// What a click on the feed reports: an exhibit, or a plaque on the rail (= its exhibit)
-export const PICK = '.exhibit, .rail-plaque';
+// What a click on the feed reports: an exhibit, a plaque on the rail (= its exhibit), or footprints / a figure
+export const PICK = '.exhibit, .rail-plaque, .mark';
 export function pickedExhibit(target) {
   const el = target && target.closest ? target.closest(PICK) : null;
   return el && el.dataset && el.dataset.ex ? el : null;
@@ -367,10 +383,12 @@ export function exhibitHtml(it, m = art) {
   ]
     .filter(Boolean)
     .join(' ');
+  // depth (darkness) where it stands now: a swapped model takes the other one's
+  const shade = depthShade(it.dy ? { ...ex, y: ex.y + it.dy } : ex);
   return (
-    `<div class="${cls}" data-ex="${esc(ex.id)}" style="${style};--shade:${depthShade(ex)}${vars}">` +
+    `<div class="${cls}" data-ex="${esc(ex.id)}" style="${style};--shade:${shade}${vars}">` +
     `<div class="spot"></div>` +
-    `<div class="figure${it.flip ? ' flip' : ''}${it.gone ? ' gone' : ''}">${figureInner(fa)}</div>` +
+    `<div class="figure${it.flip ? ' flip' : ''}${it.upside ? ' upside' : ''}${it.gone ? ' gone' : ''}">${figureInner(fa)}</div>` +
     (showsPedestal(it, m) ? `<div class="pedestal"></div>` : '') +
     // a hung model that came down leaves its cut wires (one that vanished leaves nothing)
     (ex.hang && it.absent ? `<div class="cut-wires"><i></i><i></i></div>` : '') +
@@ -382,6 +400,80 @@ export function exhibitHtml(it, m = art) {
 // Wrap exhibitHtml: map would pass the index as its second argument (the art list).
 export function sceneHtml(items) {
   return items.map((it) => exhibitHtml(it)).join('') + railHtml(items);
+}
+
+// ---------- footprints and the figure: things added to a room (data/anomalies.js MARK), not exhibits ----------
+// They are reported themselves (data-ex = MARK.prints / MARK.intruder), never by the room report.
+// The tests check that their box (hit) is on no exhibit's clickable area, wall plaque or the plaque rail.
+//   TRAIL : footprints. count prints from trail start to end, each len x wid px (3 toes, pointing the way it
+//           walked), left / right feet side px off the line, nearer ones a little bigger (near), the box pad px
+//           around them (the whole row takes clicks, one band).
+//   FIGURE: someone standing. h: height, share of the feed height; ratio: width / height.
+export const TRAIL = { count: 7, len: 13, wid: 10, side: 4.5, near: 1.25, pad: 4 };
+export const FIGURE = { h: 0.2, ratio: 0.36 };
+const PRINT_SHAPE =
+  '<ellipse cx="-3.6" cy="0" rx="2.7" ry="2.2"/>' +
+  '<path d="M-1.6 -0.7 L5.2 -4.4 M-1.2 0 L6.5 0 M-1.6 0.7 L5.2 4.4"/>';
+const FIGURE_SHAPE =
+  '<ellipse cx="18" cy="9" rx="6.2" ry="7.6"/>' +
+  '<path d="M18 17 C11 17 6 19.5 5 25 L3 52 C3 55 6 55 7 52 L9 34 L10 58 L10.5 97 C10.5 100 16 100 16.5 97 L18 62 ' +
+  'L19.5 97 C20 100 25.5 100 25.5 97 L26 58 L27 34 L29 52 C30 55 33 55 33 52 L31 25 C30 19.5 25 17 18 17 Z"/>';
+
+// Where a footprints / figure anomaly is drawn, in feed pixels: { type, hit, prints? }
+//   prints: [{ x, y, scale }] centre of each print; angle: the way it walked (degrees)
+export function markLayout(def) {
+  const fx = def.effect;
+  if (fx.type === 'prints') {
+    const T = TRAIL;
+    const { x0, y0, x1, y1 } = fx.trail;
+    const ax = (x0 / 100) * FEED.w;
+    const ay = (y0 / 100) * FEED.h;
+    const bx = (x1 / 100) * FEED.w;
+    const by = (y1 / 100) * FEED.h;
+    const ang = Math.atan2(by - ay, bx - ax);
+    const nx = -Math.sin(ang);
+    const ny = Math.cos(ang);
+    const prints = [];
+    for (let i = 0; i < T.count; i++) {
+      const k = T.count > 1 ? i / (T.count - 1) : 0;
+      const s = i % 2 ? 1 : -1;
+      prints.push({ x: ax + (bx - ax) * k + nx * T.side * s, y: ay + (by - ay) * k + ny * T.side * s, scale: 1 + (T.near - 1) * k });
+    }
+    const r = (p) => (Math.max(T.len, T.wid) / 2) * p.scale + T.pad;
+    const hit = {
+      x0: Math.min(...prints.map((p) => p.x - r(p))),
+      x1: Math.max(...prints.map((p) => p.x + r(p))),
+      y0: Math.min(...prints.map((p) => p.y - r(p))),
+      y1: Math.max(...prints.map((p) => p.y + r(p))),
+    };
+    return { type: 'prints', hit, prints, angle: (ang * 180) / Math.PI };
+  }
+  const h = FIGURE.h * FEED.h;
+  const w = h * FIGURE.ratio;
+  const cx = (fx.x / 100) * FEED.w;
+  const bottom = (fx.y / 100) * FEED.h;
+  return { type: 'intruder', hit: { x0: cx - w / 2, x1: cx + w / 2, y0: bottom - h, y1: bottom } };
+}
+
+// The footprints / figures of a view (viewState().marks). Under every model (on the floor / far back).
+export function marksHtml(marks) {
+  return marks
+    .map((def) => {
+      const l = markLayout(def);
+      const { hit } = l;
+      const w = hit.x1 - hit.x0;
+      const h = hit.y1 - hit.y0;
+      const box = `left:${r1(hit.x0)}px;top:${r1(hit.y0)}px;width:${r1(w)}px;height:${r1(h)}px`;
+      const id = esc(def.exhibit);
+      if (l.type === 'prints') {
+        const prints = l.prints
+          .map((p) => `<g transform="translate(${r1(p.x - hit.x0)} ${r1(p.y - hit.y0)}) rotate(${r1(l.angle)}) scale(${Math.round(p.scale * 100) / 100})">${PRINT_SHAPE}</g>`)
+          .join('');
+        return `<div class="mark prints" data-ex="${id}" style="${box}"><svg viewBox="0 0 ${r1(w)} ${r1(h)}" aria-hidden="true">${prints}</svg></div>`;
+      }
+      return `<div class="mark intruder" data-ex="${id}" style="${box}"><svg viewBox="0 0 36 100" preserveAspectRatio="none" aria-hidden="true">${FIGURE_SHAPE}</svg></div>`;
+    })
+    .join('');
 }
 
 // The room behind the exhibits: its background picture if listed, else the theme colours
@@ -411,7 +503,8 @@ function shadowHtml(sh) {
 
 // What the feed shows for this room: { html, dark, missing }. No DOM needed.
 //   archive: true -> the daytime record photo: the room as it should be (every exhibit in its look of now,
-//            facing its usual way, one of each, its own plaque, lights on, nobody gone). The fixed things of
+//            facing its usual way, one of each, in its own place, its own plaque, lights on, nobody gone, no
+//            footprints, nobody standing there). The fixed things of
 //            the night (fixtures) are not anomalies, so they are in the photo too.
 export function feedScene(room, night, { archive = false } = {}) {
   const engine = night.engine;
@@ -426,13 +519,13 @@ export function feedScene(room, night, { archive = false } = {}) {
     return { html: html + sceneHtml(items), dark: false, missing: false };
   }
   const unknown = night.unknown && night.unknown.room === room.id ? night.unknown : null;
-  const { dark, items, missing } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id), extra, unknown);
+  const { dark, items, missing, marks } = viewState(room, engine.activeIn(room.id), engine.absentIn(room.id), extra, unknown);
   if (room.corridor) {
     if (!hasRoom(room.id)) html += corridorHtml();
     const sh = shadowState(night.threat, findExhibit);
     if (sh) html += shadowHtml(sh);
   }
-  return { html: html + sceneHtml(items), dark, missing };
+  return { html: html + marksHtml(marks) + sceneHtml(items), dark, missing };
 }
 
 // The one line after a right report: what the anomaly was (i18n key)
