@@ -15,6 +15,9 @@
 //    shown this night, then any
 //  - config.newKinds { count, types }: after the new theory ones, while this night has shown fewer than count
 //    anomalies of these kinds, the next one is of these kinds (a kind not shown tonight first, then never shown)
+//  - firstRun (no ending seen yet): only anomalies never shown in any earlier night and not this night are
+//    candidates (theory and plain together; the kind picked falls back to the other one). With no candidate
+//    nothing comes (no repeats); the next spawn time looks again. The rules above sit on top of it.
 //
 // Stages (seconds are night settings, data/nights.js)
 //  'anomaly'  : the exhibit looks different. Reporting the exhibit fixes it.
@@ -36,7 +39,7 @@ export const SHADOW = '@shadow'; // exhibit id used to report the figure in the 
 const THREAT = ['corridor', 'door'];
 
 export class AnomalyEngine {
-  constructor({ rooms, anomalies, config, seed, seen = [], seenPlain = [] }) {
+  constructor({ rooms, anomalies, config, seed, seen = [], seenPlain = [], firstRun = false }) {
     this.rooms = rooms;
     this.defs = anomalies;
     this.config = config;
@@ -46,6 +49,7 @@ export class AnomalyEngine {
     const list = (v) => (Array.isArray(v) ? v : []);
     this.seenBefore = new Set(list(seen)); // theory ids met in earlier nights
     this.seenPlainBefore = new Set(list(seenPlain)); // plain ids met in earlier nights
+    this.firstRun = firstRun === true; // no ending seen yet: an anomaly shown once never comes again
     this.stopped = false; // true -> no more spawns, nothing moves (night 5 finale)
     this.scripted = (config.scripted || []).map((s) => ({ ...s, done: false }));
     this.nextAt = this.scripted.length ? Infinity : this.interval(0);
@@ -173,8 +177,13 @@ export class AnomalyEngine {
     return this.rng.pick(never.length ? never : pool);
   }
 
+  // First run (firstRun): only anomalies no earlier night and not this night has shown; none left -> nothing
+  candidate(d) {
+    return !this.firstRun || (this.isNew(d) && !this.used.has(d.id));
+  }
+
   choose(viewedRoom) {
-    const open = this.defs.filter((d) => this.allowed(d) && this.canPlace(d, viewedRoom));
+    const open = this.defs.filter((d) => this.allowed(d) && this.candidate(d) && this.canPlace(d, viewedRoom));
     if (!open.length) return null;
     const wantTheory = this.rng.next() < this.config.theoryRatio;
     const unseen = open.filter((d) => this.isNewTheory(d) && !this.used.has(d.id));

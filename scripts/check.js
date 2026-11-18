@@ -13,7 +13,7 @@ import { dict } from '../src/i18n.js';
 import { shapes } from '../src/silhouettes.js';
 import { AnomalyEngine, SHADOW } from '../src/anomaly-engine.js';
 import { Night, CHOICES } from '../src/night.js';
-import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals, logReadable } from '../src/storage.js';
+import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals, logReadable, firstRun } from '../src/storage.js';
 import { parseParams, touchMode, portraitBlocked, pauseForPortrait, TOUCH_SHORT_SIDE } from '../src/params.js';
 import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight, textWidth } from '../src/camera.js';
 import { setTouchText, t } from '../src/i18n.js';
@@ -1216,6 +1216,167 @@ section('five nights');
     check('five nights: a plain from an earlier night only when none unseen was left', early === 0, String(early));
   }
   check('main.js remembers plain anomalies as seenPlain', /'seenTheory' : 'seenPlain'/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')) && /seenPlain: saved\.seenPlain/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')));
+}
+
+// ---------- first run: an anomaly shown once never comes again ----------
+section('first run');
+{
+  const theoryIds = new Set(anomalies.filter((a) => a.kind === 'theory').map((a) => a.id));
+  const allIds = anomalies.map((a) => a.id);
+  const kindOf = (id) => (theoryIds.has(id) ? 'seenTheory' : 'seenPlain');
+  // One night as the game plays it. style 'fast': every anomaly reported as soon as it is out (the most spawns);
+  // 'none': no exhibit is ever reported, only the figure in the corridor is sent back (else the night is lost).
+  // Returns { night, spawns: [id] (before the finale) }
+  const playNight = (no, seed, save, style, opts = {}) => {
+    const night = new Night({ number: no, config: nightConfig(no), rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS, seenTheory: save.seenTheory, seenPlain: save.seenPlain, firstRun: firstRun(save, LAST_NIGHT) });
+    if (opts.force) night.force(opts.force);
+    const view = createRng(seed * 13 + 5);
+    let v = 'triassic';
+    let next = 0;
+    const spawns = night.shown.slice(); // ?anomaly= one
+    while (night.state === 'playing') {
+      if (night.t >= next) {
+        v = opts.view || view.pick(roomList);
+        next = night.t + view.range(1, 6);
+      }
+      for (const ev of night.update(0.25, v)) if (ev.type === 'spawn') spawns.push(ev.id);
+      if (style === 'fast') fixAll(night);
+      if (style !== 'never' && night.threat) night.report('corridor', SHADOW);
+      if (night.unknown && night.state === 'playing') night.choose('keep');
+    }
+    return { night, spawns };
+  };
+  // As main.js finishNight: a cleared night's anomalies are saved as seen, then the night / ending
+  const clearInto = (save, night) => {
+    for (const id of night.shown) addUnique(save, kindOf(id), id);
+    save.clearedNight = Math.max(save.clearedNight || 0, night.number);
+    if (night.choice) addUnique(save, 'endings', night.choice);
+  };
+  const playRun = (seed, style, save = normalize(null), from = 1) => {
+    const out = { ids: [], perNight: [], states: [], afterTheory: [] };
+    for (let no = from; no <= LAST_NIGHT; no++) {
+      const { night, spawns } = playNight(no, seed * 10 + no, save, style);
+      out.states.push(night.state);
+      out.perNight.push(spawns.length);
+      for (const id of spawns) {
+        if (out.ids.filter((x) => theoryIds.has(x)).length === theoryIds.size && theoryIds.has(id)) out.afterTheory.push(id);
+        out.ids.push(id);
+      }
+      if (night.state !== 'cleared') break;
+      clearInto(save, night);
+    }
+    return out;
+  };
+  const MIN_PER_NIGHT = 5;
+  for (const style of ['fast', 'none']) {
+    const repeats = [];
+    const thin = [];
+    const lost = [];
+    const afterTheory = [];
+    const counts = [];
+    for (let seed = 1; seed <= 20; seed++) {
+      const r = playRun(seed, style);
+      const dup = r.ids.filter((id, i) => r.ids.indexOf(id) !== i);
+      if (dup.length) repeats.push(`seed ${seed}: ${dup.join(',')}`);
+      if (r.perNight.length !== LAST_NIGHT || r.perNight.some((c) => c < MIN_PER_NIGHT)) thin.push(`seed ${seed}: ${r.perNight.join('/')}`);
+      if (r.states.some((st) => st !== 'cleared')) lost.push(`seed ${seed}: ${r.states.join(',')}`);
+      if (r.afterTheory.length) afterTheory.push(`seed ${seed}: ${r.afterTheory.join(',')}`);
+      counts.push(r.perNight.join('/'));
+    }
+    check(`first run (${style}): five nights cleared (20 seeds)`, lost.length === 0, lost.slice(0, 3).join(' | '));
+    check(`first run (${style}): no anomaly id twice over the five nights (20 seeds)`, repeats.length === 0, repeats.slice(0, 3).join(' | '));
+    check(`first run (${style}): ${MIN_PER_NIGHT}+ anomalies every night, night 5 before the finale (20 seeds)`, thin.length === 0, thin.slice(0, 3).join(' | ') || counts.slice(0, 4).join(' '));
+    check(`first run (${style}): after every theory anomaly was shown, only plain ones come`, afterTheory.length === 0, afterTheory.slice(0, 3).join(' | '));
+  }
+  // every theory one seen, the night asks for theory every time: plain ones still come (the other group)
+  {
+    const cfg = { ...nightConfig(3), theoryRatio: 1, newTheory: 4, spawnMin: 1, spawnMax: 1, maxActive: 99, plainMissAfter: 9999 };
+    const e = new AnomalyEngine({ rooms, anomalies, config: cfg, seed: 5, seen: [...theoryIds], firstRun: true });
+    const got = [];
+    for (let t = 0.25; t < 60; t += 0.25) for (const ev of e.update(t, 'corridor')) if (ev.type === 'spawn') got.push(ev.id);
+    check('first run: theory used up -> the plain group instead', got.length > 0 && got.every((id) => !theoryIds.has(id)), got.join(','));
+    // and the other way: plain used up, plain asked for -> theory ones
+    const e2 = new AnomalyEngine({ rooms, anomalies, config: { ...cfg, theoryRatio: 0, newTheory: 0 }, seed: 5, seenPlain: allIds.filter((id) => !theoryIds.has(id)), firstRun: true });
+    const got2 = [];
+    for (let t = 0.25; t < 60; t += 0.25) for (const ev of e2.update(t, 'corridor')) if (ev.type === 'spawn') got2.push(ev.id);
+    check('first run: plain used up -> the theory group instead', got2.length > 0 && got2.every((id) => theoryIds.has(id)), got2.join(','));
+  }
+  // nothing left: nothing comes, no error, the night still clears
+  {
+    let ok = true;
+    let spawned = 0;
+    try {
+      for (const no of [2, 3, 4, 5]) {
+        const save = { ...normalize(null), clearedNight: no - 1, seenTheory: [...theoryIds], seenPlain: allIds.filter((id) => !theoryIds.has(id)) };
+        const { night, spawns } = playNight(no, 70 + no, save, 'fast');
+        spawned += spawns.length;
+        if (night.state !== 'cleared') ok = false;
+      }
+      const e = new AnomalyEngine({ rooms, anomalies, config: { ...nightConfig(5), spawnMin: 0.5, spawnMax: 0.5 }, seed: 1, seen: [...theoryIds], seenPlain: allIds, firstRun: true });
+      for (let t = 0.25; t < 60; t += 0.25) spawned += e.update(t, 'corridor').filter((ev) => ev.type === 'spawn').length;
+      if (e.choose('corridor') !== null) ok = false;
+    } catch (err) {
+      ok = false;
+    }
+    check('first run: no candidate left -> nothing comes, no error, the night clears', ok && spawned === 0, `spawned ${spawned}`);
+    // a small pool: the night runs dry and stays quiet (no repeat), the rest still come once each
+    const e = new AnomalyEngine({ rooms, anomalies, config: { ...n1, scripted: [], spawnMin: 0.5, spawnMax: 0.5, maxActive: 99, plainMissAfter: 9999 }, seed: 2, firstRun: true });
+    const got = [];
+    for (let t = 0.25; t < 120; t += 0.25) {
+      for (const ev of e.update(t, 'corridor')) if (ev.type === 'spawn') got.push(ev.id);
+      for (const a of e.active.slice()) e.report(a.def.room, a.def.exhibit);
+    }
+    const pool = anomalies.filter((d) => n1.types.includes(d.effect.type)).length;
+    check('first run: a night shows each of its kinds once, then nothing', got.length === pool && new Set(got).size === got.length, `${got.length} / ${pool}`);
+  }
+  // scripted (trex-upright) and ?anomaly= count as shown
+  {
+    const save = normalize(null);
+    const { night, spawns } = playNight(1, 11, save, 'fast', { force: 'iguanodon-horn' });
+    check('first run: the scripted one and the ?anomaly= one are shown (night.shown)', night.shown.includes('trex-upright') && night.shown.includes('iguanodon-horn') && spawns.filter((id) => id === 'iguanodon-horn').length === 1);
+    clearInto(save, night);
+    check('first run: ... and saved as seen when the night is cleared', save.seenTheory.includes('trex-upright') && save.seenTheory.includes('iguanodon-horn'));
+    const later = playRun(4, 'fast', save, 2);
+    check('first run: ... and never come again in later nights', !later.ids.includes('trex-upright') && !later.ids.includes('iguanodon-horn'), later.ids.join(','));
+  }
+  // a lost night: its anomalies are not saved, the retry may show them again; a cleared night's never come later
+  {
+    const save = { ...normalize(null), clearedNight: 1 };
+    const failed = playNight(2, 21, save, 'never', { view: 'triassic' });
+    check('lost night: the night is lost (setup)', failed.night.state === 'failed', failed.night.state);
+    check('lost night: nothing is saved as seen', save.seenTheory.length === 0 && save.seenPlain.length === 0);
+    const retry = playNight(2, 21, save, 'fast');
+    const again = retry.spawns.filter((id) => failed.spawns.includes(id));
+    check('lost night: the retry shows anomalies of the lost try again', again.length > 0, `${failed.spawns.join(',')} | ${retry.spawns.join(',')}`);
+    clearInto(save, retry.night);
+    const n3 = playNight(3, 22, save, 'fast');
+    check('cleared night: its anomalies never come in the next night', retry.spawns.length > 0 && n3.spawns.every((id) => !retry.spawns.includes(id)), n3.spawns.join(','));
+  }
+  // after an ending (second run on): the old rule, repeats can come
+  {
+    const done = { ...normalize(null), clearedNight: 5, endings: ['keep'] };
+    check('storage.firstRun: new save / nights 1-4 cleared -> first run', firstRun(normalize(null), LAST_NIGHT) && firstRun({ clearedNight: 4 }, LAST_NIGHT) && firstRun(null, LAST_NIGHT));
+    check('storage.firstRun: night 5 cleared or an ending seen -> not the first run', !firstRun(done, LAST_NIGHT) && !firstRun({ clearedNight: 5 }, LAST_NIGHT) && !firstRun({ clearedNight: 2, endings: ['restore'] }, LAST_NIGHT));
+    let repeated = 0;
+    for (let seed = 1; seed <= 5; seed++) {
+      const save = { ...done, seenTheory: [], seenPlain: [] };
+      const r = playRun(seed, 'fast', save);
+      repeated += r.ids.filter((id, i) => r.ids.indexOf(id) !== i).length;
+    }
+    check('second run: anomalies can come again over five nights', repeated > 0, String(repeated));
+    const full = { ...done, seenTheory: [...theoryIds], seenPlain: allIds.filter((id) => !theoryIds.has(id)) };
+    const r = playNight(3, 9, full, 'fast');
+    check('second run: everything seen -> anomalies still come', r.spawns.length >= MIN_PER_NIGHT, String(r.spawns.length));
+  }
+  // ?reset: the save is removed -> a new save is the first run again
+  {
+    const mainSrc = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+    check('?reset -> the first run again', /if \(params\.reset\) storage\.clear\(\);\s*const saved = storage\.load\(\);/.test(mainSrc) && firstRun(normalize(null), LAST_NIGHT));
+    check('main.js: the Night knows the first run', /firstRun: storage\.firstRun\(saved, LAST_NIGHT\)/.test(mainSrc));
+    const fin = (mainSrc.match(/function finishNight\(\) \{[\s\S]*?\r?\n\}/) || [''])[0];
+    const clearPart = (fin.match(/if \(n\.state === 'cleared'\) \{[\s\S]*?return;\r?\n  \}/) || [''])[0];
+    check('main.js: seen anomalies saved only when the night is cleared', /rememberShown\(n\)/.test(clearPart) && clearPart.indexOf('rememberShown') < clearPart.indexOf('clearedNight') && (mainSrc.match(/rememberShown\(/g) || []).length === 2 && !/noteSeen/.test(mainSrc));
+  }
 }
 
 // ---------- story: archive ----------

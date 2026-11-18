@@ -11,14 +11,15 @@ const FINALE_NOISE = 0.8; // seconds of picture noise as the unknown shape appea
 export const CHOICES = ['restore', 'keep'];
 
 export class Night {
-  // seenTheory / seenPlain: theory / plain anomaly ids met in earlier nights (they come after the unseen ones)
-  constructor({ number, config, rooms, anomalies, seed, nightSeconds, seenTheory = [], seenPlain = [] }) {
+  // seenTheory / seenPlain: theory / plain anomaly ids met in cleared earlier nights (they come after the unseen ones)
+  // firstRun: no ending seen yet -> an anomaly in seenTheory / seenPlain or shown this night never comes again
+  constructor({ number, config, rooms, anomalies, seed, nightSeconds, seenTheory = [], seenPlain = [], firstRun = false }) {
     this.number = number;
     this.config = config;
     this.rooms = rooms;
     this.nightSeconds = nightSeconds;
     this.seed = seed;
-    this.engine = new AnomalyEngine({ rooms, anomalies, config, seed, seen: seenTheory, seenPlain });
+    this.engine = new AnomalyEngine({ rooms, anomalies, config, seed, seen: seenTheory, seenPlain, firstRun });
     this.fixedTheory = []; // theory anomaly ids set right this night (reported or sent back), in order
     this.unknown = null; // night 5 finale: { room, exhibit, look } once it has started
     this.choice = null; // 'restore' | 'keep' once the night 5 finale is over
@@ -90,6 +91,12 @@ export class Night {
 
   get active() {
     return this.engine.active.map((a) => a.def);
+  }
+
+  // Ids of every anomaly that appeared this night (scripted and ?anomaly= ones too), in the order they came.
+  // Saved as seen when the night is cleared (main.js rememberShown); a lost night's ones are not kept.
+  get shown() {
+    return [...this.engine.used];
   }
 
   // Missed: faded plain anomalies + whatever is still unresolved
