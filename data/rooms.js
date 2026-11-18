@@ -19,6 +19,8 @@
 //              starts below it; for hung models: below the rods). Default 0.06.
 //   hang     : true -> hung from the ceiling (no pedestal)
 //   kind     : 'model' (restoration model) or 'skeleton'
+//   cart     : (art only) true -> the picture stands on a cart, not a pedestal. When it steps down from it
+//              (absent), the whole picture goes, cart and all, and only the plaque stays (no empty pedestal).
 //
 // Layout: the back row stands higher (y ~ 74-78), the front row lower (y ~ 91.5-92.5).
 // Exhibits may overlap a little; the tests check that each keeps enough clickable area,
@@ -56,7 +58,7 @@ export const rooms = [
       { id: 'iguanodon', nameKey: 'ex.iguanodon', x: 42, y: 75, w: 36, foot: 0.25, head: 0.24, look: { now: 'iguanodon', old: 'iguanodon-horn', old2: 'iguanodon-kangaroo' }, kind: 'model' },
       { id: 'velociraptor', nameKey: 'ex.velociraptor', x: 55, y: 92.5, w: 24, foot: 0.24, head: 0.23, look: { now: 'velociraptor', old: 'velociraptor-scaly' }, kind: 'model' },
       { id: 'spinosaurus', nameKey: 'ex.spinosaurus', x: 72, y: 74, w: 52, foot: 0.25, head: 0.25, look: { now: 'spinosaurus', old: 'spinosaurus-upright' }, kind: 'model' },
-      { id: 'oviraptor', nameKey: 'ex.oviraptor', x: 84, y: 92.5, w: 24, foot: 0.18, head: 0.17, look: { now: 'oviraptor', old: null }, kind: 'model' },
+      { id: 'oviraptor', nameKey: 'ex.oviraptor', x: 84, y: 92.5, w: 24, foot: 0.18, head: 0.17, look: { now: 'oviraptor', old: 'oviraptor-thief' }, kind: 'model' },
     ],
   },
   {
@@ -74,7 +76,7 @@ export const rooms = [
     nameKey: 'room.preplab',
     theme: { wall: '#22262a', floor: '#16191b', accent: '#454c52' },
     exhibits: [
-      { id: 'triceratops-skull', nameKey: 'ex.triceratops-skull', x: 21, y: 92.5, w: 30, foot: 0.05, head: 0.05, look: { now: 'triceratops-skull', old: null }, kind: 'skeleton' },
+      { id: 'triceratops-skull', nameKey: 'ex.triceratops-skull', x: 21, y: 92.5, w: 30, foot: 0.05, head: 0.05, look: { now: 'triceratops-skull', old: null }, kind: 'skeleton', cart: true },
       { id: 'skeleton', nameKey: 'ex.skeleton', x: 68, y: 78, w: 54, foot: 0.21, head: 0.21, look: { now: 'skeleton', old: null }, kind: 'skeleton' },
       { id: 'workbench', nameKey: 'ex.workbench', x: 82, y: 92.5, w: 32, foot: 0.06, head: 0.06, look: { now: 'workbench', old: null }, kind: 'skeleton' },
     ],

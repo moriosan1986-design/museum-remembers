@@ -86,10 +86,13 @@ export function figureArt(ex, { old = false, variant = 'old', unknownLook = null
 }
 
 // The game draws a pedestal only where the picture has none: silhouettes (not hung), and art
-// exhibits that left their pedestal (then pedestal + plaque stay, like an empty stand).
+// exhibits that left their pedestal (then pedestal + plaque stay, like an empty stand). An art exhibit on a
+// cart (data/rooms.js cart) takes the cart with it: only its plaque stays.
 export function showsPedestal(it, m = art) {
   if (it.ex.hang || it.ex.kind === 'plaque') return false;
-  return figureArt(it.ex, it, m).kind !== 'art' || !!it.absent;
+  const fa = figureArt(it.ex, it, m);
+  if (it.absent && it.ex.cart && fa.kind === 'art') return false;
+  return fa.kind !== 'art' || !!it.absent;
 }
 
 function figureInner(fa) {
