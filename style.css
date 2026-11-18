@@ -613,29 +613,43 @@ button { font: inherit; color: inherit; }
 .cards-title { margin-top: 4px; }
 
 /* archive screen */
+/* PC sizes as in ARCHIVE (src/screens.js): 720 - padding 34 x 2 - head 52 - gap 20 = 580 px for the list,
+   15 rows of 34 px with 4 px between them = 566 px. More rows scroll inside the list. */
 .archive-wrap { position: absolute; inset: 0; padding: 34px 60px; display: flex; flex-direction: column; gap: 20px; background: #030505; }
-.archive-head { display: flex; align-items: baseline; gap: 22px; }
-.archive-head h2 { margin: 0; font-size: 40px; letter-spacing: 0.08em; font-weight: 600; }
+.archive-head { display: flex; align-items: baseline; gap: 22px; height: 52px; flex: none; }
+.archive-head h2 { margin: 0; font-size: 40px; line-height: 52px; letter-spacing: 0.08em; font-weight: 600; }
 .archive-count { font-size: 18px; color: #8fb0a7; }
 .archive-close { margin-left: auto; }
 .archive-body { display: flex; gap: 24px; flex: 1; min-height: 0; }
-.archive-list { width: 320px; display: flex; flex-direction: column; gap: 6px; }
+.archive-list { position: relative; width: 360px; flex: none; display: flex; flex-direction: column; gap: 4px; overflow-y: auto; overscroll-behavior: contain; }
 .archive-item {
   display: flex;
+  flex: none;
   gap: 10px;
   align-items: center;
+  height: 34px;
   text-align: left;
-  padding: 9px 12px;
+  padding: 0 12px;
   background: #0f1b19;
   border: 1px solid #22312e;
   border-radius: 3px;
   cursor: pointer;
   font-size: 16px;
 }
+.archive-item .cam-no { flex: none; }
+.archive-name { flex: none; white-space: nowrap; } /* the name is never cut */
+.archive-tag { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #6f8a83; } /* the tag is */
+.archive-item.active .archive-tag { color: #8fb0a7; }
 @media (hover: hover) { .archive-item:hover { background: #16282a; } }
 .archive-item.active { background: #234740; border-color: #7cc4b3; }
 .archive-item.locked { color: #4f6b64; }
-.archive-detail { flex: 1; min-width: 0; }
+.archive-detail { flex: 1; min-width: 0; overflow-y: auto; overscroll-behavior: contain; }
+/* a thin dark green scroll bar on the list and the card (PC and touch), only when they scroll */
+.archive-list, .archive-detail { scrollbar-width: thin; scrollbar-color: #2c4440 transparent; }
+.archive-list::-webkit-scrollbar, .archive-detail::-webkit-scrollbar { width: 6px; }
+.archive-list::-webkit-scrollbar-track, .archive-detail::-webkit-scrollbar-track { background: transparent; }
+.archive-list::-webkit-scrollbar-thumb, .archive-detail::-webkit-scrollbar-thumb { background: #2c4440; border-radius: 3px; }
+.card-tag { margin-left: 12px; font-size: 14px; color: #6f8a83; letter-spacing: 0; }
 
 /* monitor: card notice, guard plaque, unknown shape */
 .card-line {
@@ -798,9 +812,12 @@ html.touch .pause-rules .rules-board.small .rules-controls { line-height: 26px; 
 
 /* archive screen: the list and the card each scroll */
 html.touch .archive-wrap { padding: 20px 40px; gap: 14px; }
+html.touch .archive-head { height: auto; } /* the 84 px Close button sets it */
 html.touch .archive-count { font-size: 22px; }
-html.touch .archive-list { width: 380px; flex: none; }
-html.touch .archive-item { flex: none; min-height: 84px; font-size: 22px; }
+html.touch .archive-list { width: 420px; flex: none; gap: 6px; }
+html.touch .archive-item { flex: none; height: auto; min-height: 84px; font-size: 22px; }
+html.touch .archive-tag { font-size: 17px; }
+html.touch .card-tag { font-size: 18px; }
 html.touch .archive-detail .log-page.last-log .log-text { font-size: 22px; }
 
 /* ending */

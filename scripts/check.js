@@ -7,7 +7,7 @@ import { spawnSync } from 'node:child_process';
 import { rooms } from '../data/rooms.js';
 import { anomalies, oldVariant } from '../data/anomalies.js';
 import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT, ANOMALY_TYPES } from '../data/nights.js';
-import { cards, cardText, cardById } from '../data/archive.js';
+import { cards, cardText, cardById, cardTag } from '../data/archive.js';
 import { logs, logFor, lastLog } from '../data/logs.js';
 import { dict } from '../src/i18n.js';
 import { shapes } from '../src/silhouettes.js';
@@ -19,7 +19,7 @@ import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, s
 import { setTouchText, t } from '../src/i18n.js';
 import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
-import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause } from '../src/screens.js';
+import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
@@ -1171,6 +1171,76 @@ section('archive');
   const longJa = cards.filter((c) => line('ja', c).length > 56).map((c) => c.id);
   check('card notice fits one line (en)', longEn.length === 0, longEn.join(', '));
   check('card notice fits one line (ja)', longJa.length === 0, longJa.join(', '));
+}
+{
+  // the archive list fits the PC screen, and tags tell cards of the same exhibit apart (20261118-museum-20-archive-list-fit)
+  const TAGS = {
+    'trex-upright': ['直立', 'Upright'],
+    'iguanodon-horn': ['鼻の角', 'Nose horn'],
+    'raptor-scaly': ['うろこ', 'Scaly'],
+    'bronto-label': ['ブロントサウルス', '“Brontosaurus”'],
+    'elasmo-head': ['尾に頭', 'Head on the tail'],
+    'diplo-sprawl': ['がに股', 'Sprawling legs'],
+    'brachio-swamp': ['沼の中', 'In the swamp'],
+    'stego-flat': ['寝た板', 'Flat plates'],
+    'spino-upright': ['直立', 'Upright'],
+    'ovi-label': ['卵どろぼう', 'Egg thief'],
+    'iguanodon-kangaroo': ['カンガルー立ち', 'Kangaroo stance'],
+    'apato-skull': ['ちがう頭', 'Wrong head'],
+    'mosa-fringe': ['背のひだ', 'Frill'],
+    'plateo-sprawl': ['がに股', 'Sprawling legs'],
+    'coelo-cannibal': ['共食い', 'Cannibal'],
+  };
+  const noTag = cards.filter((c) => !(c.tag && typeof c.tag.en === 'string' && c.tag.en.trim() && typeof c.tag.ja === 'string' && c.tag.ja.trim())).map((c) => c.id);
+  check('every card has tag.en and tag.ja', noTag.length === 0, noTag.join(', '));
+  const wrong = cards.filter((c) => !TAGS[c.id] || c.tag.ja !== TAGS[c.id][0] || c.tag.en !== TAGS[c.id][1]).map((c) => c.id);
+  check('tags as in the memo', wrong.length === 0 && Object.keys(TAGS).length === cards.length, wrong.join(', '));
+  for (const lang of ['en', 'ja']) {
+    const same = [...new Set(cards.map((c) => c.exhibitKey))].map((k) => cards.filter((c) => c.exhibitKey === k)).filter((g) => g.length > 1);
+    check(`same exhibit, different tags (${lang})`, same.length >= 2 && same.every((g) => new Set(g.map((c) => cardTag(c, lang))).size === g.length));
+  }
+  check('cardTag: none without a tag', cardTag({ id: 'x' }, 'ja') === '' && cardTag(null, 'en') === '');
+  // the rows: a tag only on found cards
+  const langWas = getLang();
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    const opened = ['iguanodon-horn', 'apato-skull', 'bronto-label'];
+    const html = archiveListHtml(cards, opened, lastLog);
+    const rows = html.split('</button>').filter(Boolean);
+    const bad = cards.filter((c, i) => {
+      const has = rows[i].includes('class="archive-tag"');
+      return opened.includes(c.id) ? !has || !rows[i].includes(`>${cardTag(c, lang)}</span>`) : has;
+    });
+    check(`list (${lang}): a tag on found cards only, none on ? ? ?`, rows.length === cards.length + 1 && bad.length === 0, bad.map((c) => c.id).join(', '));
+    check(`list (${lang}): the tag after the name`, /<span class="archive-name">[^<]+<\/span><span class="archive-tag">/.test(rows[1]));
+    check(`list (${lang}): no tag on R's last entry`, !rows[cards.length].includes('archive-tag'));
+    const card = cardHtml(cardById('apato-skull'));
+    check(`card head (${lang}): the tag beside the name`, card.includes(`<div class="card-name">${t('ex.apatosaurus')}<span class="card-tag">${cardTag(cardById('apato-skull'), lang)}</span></div>`), card.slice(0, 200));
+  }
+  setLang(langWas);
+  // PC: 15 rows (and the gaps) fit in the list's frame; the numbers are the ones style.css draws
+  const A = ARCHIVE;
+  const listH = archiveListH();
+  check('PC list: 15 rows x row height + gaps <= list frame', A.rows === cards.length && A.rows * A.rowH + (A.rows - 1) * A.rowGap <= listH, `${A.rows * A.rowH + (A.rows - 1) * A.rowGap} > ${listH}`);
+  check('PC list: rows about 34 px, 4 px apart', A.rowH === 34 && A.rowGap === 4);
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  const rule = (sel) => ((css.match(new RegExp(`(^|\\n)${sel.replace(/[.()*>]/g, (c) => `\\${c}`)} \\{([^}]*)\\}`)) || [])[2] || '').replace(/\/\*[\s\S]*?\*\//g, '');
+  const px = (sel, prop) => Number(((rule(sel).match(new RegExp(`(^|[;\\s])${prop}:\\s*(-?[\\d.]+)`)) || [])[2]));
+  check('PC CSS: archive sizes as in ARCHIVE', /padding:\s*34px 60px/.test(rule('.archive-wrap')) && px('.archive-wrap', 'gap') === A.gap && px('.archive-head', 'height') === A.headH && px('.archive-head h2', 'line-height') === A.headH && px('.archive-item', 'height') === A.rowH && px('.archive-list', 'gap') === A.rowGap && A.h === 720);
+  check('PC CSS: the rows do not shrink, padding only sideways', /flex:\s*none/.test(rule('.archive-item')) && /padding:\s*0 12px/.test(rule('.archive-item')));
+  check('PC CSS: list and card scroll in their own frame', /overflow-y:\s*auto/.test(rule('.archive-list')) && /overflow-y:\s*auto/.test(rule('.archive-detail')) && /min-height:\s*0/.test(rule('.archive-body')));
+  check('CSS: thin dark green scroll bars on the list and the card', /scrollbar-width:\s*thin/.test(rule('.archive-list, .archive-detail')) && /scrollbar-color:\s*#2c4440/.test(rule('.archive-list, .archive-detail')));
+  check('CSS: the tag is cut with "…", the name is not', /text-overflow:\s*ellipsis/.test(rule('.archive-tag')) && /min-width:\s*0/.test(rule('.archive-tag')) && /flex:\s*none/.test(rule('.archive-name')) && !/ellipsis/.test(rule('.archive-name')));
+  check('CSS: the tag darker than the text', /color:\s*#6f8a83/.test(rule('.archive-tag')) && /color:\s*#6f8a83/.test(rule('.card-tag')));
+  check('touch CSS: rows keep 84 px, not the PC height', /height:\s*auto/.test(rule('html.touch .archive-item')) && px('html.touch .archive-item', 'min-height') >= TOUCH.minPress && /height:\s*auto/.test(rule('html.touch .archive-head')));
+  // the row picked comes into view (block: 'nearest'), inside the list only
+  check('nearestScroll: a row in view stays put', nearestScroll(100, 34, 50, 300) === 50);
+  check('nearestScroll: a row below comes up to the bottom edge', nearestScroll(600, 34, 0, 580) === 54);
+  check('nearestScroll: a row above comes down to the top edge', nearestScroll(40, 34, 200, 580) === 40);
+  check('nearestScroll: a row taller than the view shows its top', nearestScroll(100, 700, 0, 580) === 100);
+  check('arrow keys: up / down, stopping at the ends', archiveStep('ArrowDown', 14, 16) === 15 && archiveStep('ArrowDown', 15, 16) === 15 && archiveStep('ArrowUp', 0, 16) === 0 && archiveStep('ArrowUp', 3, 16) === 2 && archiveStep('KeyA', 3, 16) === null);
+  const scr = readFileSync(join(ROOT, 'src', 'screens.js'), 'utf8');
+  check('screens.js: the list scrolls to the row picked (click and keys), not the stage', /list\.scrollTop = nearestScroll\(row\.offsetTop/.test(scr) && /position: relative/.test(rule('.archive-list')) && !/scrollIntoView\(/.test(scr.replace(/\/\/.*$/gm, '')));
 }
 {
   // fixing a theory anomaly (or sending it back from the corridor) opens its card, once

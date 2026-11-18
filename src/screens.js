@@ -1,7 +1,7 @@
 // Title, night intro (security log), result, archive, ending and pause screens (DOM only, text from i18n).
 
 import { t, LANGS, getLang, isTouchText } from './i18n.js';
-import { cardText } from '../data/archive.js';
+import { cardText, cardTag } from '../data/archive.js';
 import { rooms } from '../data/rooms.js';
 import { anomalyById, oldVariant } from '../data/anomalies.js';
 import { art, hasNow, hasOld, exhibitSrc } from '../data/art-manifest.js';
@@ -74,7 +74,7 @@ export function cardHtml(card) {
   return (
     `<div class="card">` +
     `<div class="card-head"><div class="card-title">` +
-    `<div class="card-name">${esc(t(card.exhibitKey))}</div>` +
+    `<div class="card-name">${esc(t(card.exhibitKey))}${tagHtml(card, 'card-tag')}</div>` +
     `<div class="card-old">${esc(c.old)}</div>` +
     `</div>` +
     (pics.length ? `<div class="card-art">${pics.map((src) => `<img src="${esc(src)}" alt="" draggable="false">`).join('')}</div>` : '') +
@@ -266,7 +266,19 @@ export function lastLogHtml(log) {
   );
 }
 
-// The archive list: every card (15), then "R's last entry" once the true ending has been seen (lastLog given)
+// The card's one-word tag ("what theory"), small beside the exhibit name; '' without one
+function tagHtml(card, cls) {
+  const tag = cardTag(card, getLang());
+  return tag ? `<span class="${cls}">${esc(tag)}</span>` : '';
+}
+
+// The archive screen on PC (logical 1280 x 720, as style.css draws it): the head, then the list rows.
+// The 15 cards fit without scrolling: rows * rowH + (rows - 1) * rowGap <= listH(). More rows scroll in the list.
+export const ARCHIVE = { h: 720, padY: 34, headH: 52, gap: 20, rowH: 34, rowGap: 4, rows: 15 };
+export const archiveListH = (A = ARCHIVE) => A.h - A.padY * 2 - A.headH - A.gap;
+
+// The archive list: every card (15), then "R's last entry" once the true ending has been seen (lastLog given).
+// An opened card shows its tag after the name (none on a '? ? ?' row).
 export function archiveListHtml(cards, opened, lastLog = null) {
   const isOpen = (c) => opened.includes(c.id);
   return (
@@ -274,17 +286,36 @@ export function archiveListHtml(cards, opened, lastLog = null) {
       .map(
         (c, i) =>
           `<button class="archive-item${isOpen(c) ? '' : ' locked'}" data-card="${i}">` +
-          `<span class="cam-no">${String(i + 1).padStart(2, '0')}</span><span>${esc(isOpen(c) ? t(c.exhibitKey) : '? ? ?')}</span></button>`,
+          `<span class="cam-no">${String(i + 1).padStart(2, '0')}</span><span class="archive-name">${esc(isOpen(c) ? t(c.exhibitKey) : '? ? ?')}</span>` +
+          (isOpen(c) ? tagHtml(c, 'archive-tag') : '') +
+          `</button>`,
       )
       .join('') +
     (lastLog
-      ? `<button class="archive-item last-log-item" data-card="${cards.length}"><span class="cam-no">R</span><span>${esc(t('lastlog.title'))}</span></button>`
+      ? `<button class="archive-item last-log-item" data-card="${cards.length}"><span class="cam-no">R</span><span class="archive-name">${esc(t('lastlog.title'))}</span></button>`
       : '')
   );
 }
 
-// Archive: the ten cards (and R's last entry after the true ending). opened: card ids opened.
-// List on the left, the chosen card on the right.
+// The list's scrollTop that brings a row into view, moving as little as possible
+// (scrollIntoView({ block: 'nearest' }) inside the list only, so the stage around it never moves).
+// top / h: the row in the list's content, scrollTop / viewH: the list now.
+export function nearestScroll(top, h, scrollTop, viewH) {
+  if (top < scrollTop) return top;
+  if (top + h > scrollTop + viewH) return Math.min(top, top + h - viewH);
+  return scrollTop;
+}
+
+// The row chosen with ArrowUp / ArrowDown from row sel among n rows (stops at the ends); null for other keys
+export function archiveStep(code, sel, n) {
+  if (code === 'ArrowUp') return Math.max(0, sel - 1);
+  if (code === 'ArrowDown') return Math.min(n - 1, sel + 1);
+  return null;
+}
+
+// Archive: the 15 cards (and R's last entry after the true ending). opened: card ids opened.
+// List on the left, the chosen card on the right; each scrolls in its own frame when it does not fit.
+// A click or ArrowUp / ArrowDown picks a row; the row picked is scrolled into the list's view.
 export function renderArchive(el, { cards, opened, lastLog = null, onClose }) {
   const isOpen = (c) => opened.includes(c.id);
   let sel = cards.findIndex(isOpen);
@@ -297,6 +328,8 @@ export function renderArchive(el, { cards, opened, lastLog = null, onClose }) {
     `<div class="archive-body"><div class="archive-list">${archiveListHtml(cards, opened, lastLog)}</div><div class="archive-detail"></div></div>` +
     `</div>`;
   const detail = el.querySelector('.archive-detail');
+  const list = el.querySelector('.archive-list');
+  const items = [...el.querySelectorAll('.archive-item')];
   const draw = () => {
     const c = cards[sel];
     if (!c) detail.innerHTML = lastLogHtml(lastLog);
@@ -304,16 +337,30 @@ export function renderArchive(el, { cards, opened, lastLog = null, onClose }) {
       detail.innerHTML = isOpen(c)
         ? cardHtml(c)
         : `<div class="card locked"><div class="card-name">${esc(t('archive.locked'))}</div><div class="card-text">${esc(t('archive.lockedBody'))}</div></div>`;
-    el.querySelectorAll('.archive-item').forEach((b, i) => b.classList.toggle('active', i === sel));
+    detail.scrollTop = 0;
+    items.forEach((b, i) => b.classList.toggle('active', i === sel));
+    // the list is position: relative, so offsetTop is measured in its own content
+    const row = items[sel];
+    if (row) list.scrollTop = nearestScroll(row.offsetTop, row.offsetHeight, list.scrollTop, list.clientHeight);
   };
-  el.querySelectorAll('[data-card]').forEach((b) =>
+  items.forEach((b) =>
     b.addEventListener('click', () => {
       sel = Number(b.dataset.card);
       draw();
     }),
   );
+  list.addEventListener('keydown', (e) => {
+    const next = archiveStep(e.code, sel, items.length);
+    if (next === null) return;
+    e.preventDefault(); // the row moves, not the list by itself
+    sel = next;
+    draw();
+    items[sel].focus({ preventScroll: true });
+  });
   el.querySelector('.archive-close').addEventListener('click', onClose);
   draw();
+  // the keys work at once: focus on the chosen row (without scrolling the stage)
+  if (items[sel]) items[sel].focus({ preventScroll: true });
 }
 
 // Timings of the ending (real milliseconds): each part stays this long unless clicked on.
