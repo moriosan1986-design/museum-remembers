@@ -250,12 +250,13 @@ export class AnomalyEngine {
 
   // Report an exhibit (or SHADOW in the corridor). Fixes the anomaly on this exhibit, else the
   // room-wide one; SHADOW sends the corridor figure back to its pedestal. Returns the def or null.
+  // exhibitId null = the room itself (its wall / floor): only a room-wide anomaly (exhibit: null) is fixed.
   report(roomId, exhibitId) {
     let idx = -1;
     if (exhibitId === SHADOW) {
       if (roomId === this.corridorId) idx = this.active.findIndex((a) => THREAT.includes(a.stage));
     } else {
-      idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === exhibitId && a.stage === 'anomaly');
+      if (exhibitId !== null) idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === exhibitId && a.stage === 'anomaly');
       if (idx < 0) idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === null && a.stage === 'anomaly');
     }
     if (idx < 0) return null;

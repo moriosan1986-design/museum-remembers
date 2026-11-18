@@ -17,7 +17,7 @@ import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals }
 import { parseParams, touchMode, portraitBlocked, pauseForPortrait, TOUCH_SHORT_SIDE } from '../src/params.js';
 import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight, textWidth } from '../src/camera.js';
 import { setTouchText, t } from '../src/i18n.js';
-import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState } from '../src/camera.js';
+import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState, feedAction, ROOM } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
 import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
@@ -285,6 +285,12 @@ check('anomalies do spawn', totalSpawns > 0);
   check('report on any exhibit fixes the dark room', e.report('triassic', 'eoraptor').id === 'triassic-dark');
   check('report without anomaly returns null', e.report('triassic', 'eoraptor') === null);
   check('force respects exhibit overlap', e.force('iguanodon-horn', 0) && e.force('iguanodon-flip', 0) === null);
+  // the room itself (exhibit null): only the room-wide anomaly
+  const r = new AnomalyEngine({ rooms, anomalies, config: n1, seed: 1 });
+  r.force('skull-flip', 0);
+  check('engine: room report with only an exhibit anomaly -> null', r.report('preplab', null) === null && r.activeIn('preplab').length === 1);
+  r.force('preplab-dark', 0);
+  check('engine: room report fixes the dark room, not the exhibit', r.report('preplab', null).id === 'preplab-dark' && r.activeIn('preplab').map((a) => a.id).join() === 'skull-flip');
 }
 
 // ---------- night rules ----------
@@ -302,6 +308,42 @@ const AT = {
   door: n1.absentAfter + n1.corridorAfter + n1.doorAfter,
   failed: n1.absentAfter + n1.corridorAfter + n1.doorAfter + n1.failAfter,
 };
+{
+  // reporting the room itself (a click on the wall / floor: exhibit null)
+  const dark = quietNight(3);
+  dark.force('preplab-dark');
+  check('room report in a dark room -> fixed', dark.report('preplab', null) === 'fixed' && dark.lastDef.id === 'preplab-dark' && dark.found === 1 && dark.falseReports === 0 && !dark.locked && dark.active.length === 0);
+  check('room report fixed: its line is the dark one', explainKey(dark.lastDef) === 'explain.dark');
+  const calm = quietNight(3);
+  check('room report with nothing in the room -> No anomaly', calm.report('preplab', null) === 'none' && calm.falseReports === 1 && calm.locked && calm.lock === n1.falseReportLock);
+  const exOnly = quietNight(3);
+  exOnly.force('skull-flip');
+  check('room report with only an exhibit anomaly -> No anomaly, the exhibit stays', exOnly.report('preplab', null) === 'none' && exOnly.falseReports === 1 && exOnly.locked && exOnly.active.map((d) => d.id).join() === 'skull-flip');
+  const other = quietNight(3);
+  other.force('triassic-dark');
+  check('room report: the dark of another room is not fixed', other.report('preplab', null) === 'none' && other.active.map((d) => d.id).join() === 'triassic-dark');
+  const corr = quietNight(3);
+  const corridorId = rooms.find((x) => x.corridor).id;
+  check('room report on the corridor camera with nothing -> No anomaly', corr.report(corridorId, null) === 'none' && corr.falseReports === 1);
+  const locked = quietNight(3);
+  locked.report('preplab', null);
+  locked.force('preplab-dark');
+  check('room report while locked -> locked (nothing fixed)', locked.report('preplab', null) === 'locked' && locked.active.length === 1);
+  // as before: an exhibit in a dark room fixes the dark; with both, the exhibit anomaly first
+  const old = quietNight(3);
+  old.force('preplab-dark');
+  check('exhibit report in a dark room still fixes the dark', old.report('preplab', 'workbench') === 'fixed' && old.lastDef.id === 'preplab-dark');
+  const both = quietNight(3);
+  both.force('preplab-dark');
+  both.force('skull-flip');
+  check('dark + exhibit anomaly: the exhibit report fixes the exhibit first', both.report('preplab', 'triceratops-skull') === 'fixed' && both.lastDef.id === 'skull-flip' && both.active.map((d) => d.id).join() === 'preplab-dark');
+  check('dark + exhibit anomaly: then the room report fixes the dark', both.report('preplab', null) === 'fixed' && both.lastDef.id === 'preplab-dark');
+  // the archive photo refuses it like any report
+  const ph = quietNight(3);
+  ph.force('preplab-dark');
+  ph.startArchive('preplab');
+  check('room report while the daytime record is on screen -> archive', ph.report('preplab', null) === 'archive' && ph.active.length === 1);
+}
 // Run for `seconds` looking at `view`, in frames of fast-forward `fast`. Returns events.
 function run(night, seconds, view, fast = 1) {
   const dt = (1 / 60) * fast;
@@ -1327,7 +1369,33 @@ section('finale');
   const plaque = g.fixturesIn('preplab');
   check('guard plaque on CAM 5 from the start', plaque.length === 1 && plaque[0].id === 'guard-plaque');
   check('guard plaque shows in the room', viewState(rooms.find((r) => r.id === 'preplab'), [], [], plaque).items.some((i) => i.ex.id === 'guard-plaque' && i.labelKey === 'ex.guardPlaque'));
-  check('reporting the plaque -> No anomaly', g.report('preplab', 'guard-plaque') === 'none');
+  // reporting the plaque is not a wrong report: its own line, no count, no lock, the same every time
+  const plaqueFx = n5.fixtures.find((f) => f.exhibit.id === 'guard-plaque');
+  check('guard plaque has its note and save flag', plaqueFx.note === 'fixture.guardPlaque' && plaqueFx.flag === 'foundPlaque');
+  for (let i = 1; i <= 3; i++) {
+    const res = g.report('preplab', 'guard-plaque');
+    check(`reporting the plaque (${i}) -> its own answer`, res === 'fixture' && g.lastFixture && g.lastFixture.note === 'fixture.guardPlaque', res);
+    check(`reporting the plaque (${i}): no wrong report, no lock`, g.falseReports === 0 && !g.locked && g.lock === 0);
+  }
+  check('the plaque stays after reports', g.fixturesIn('preplab').some((e) => e.id === 'guard-plaque'));
+  check('the plaque line (en / ja)', dict.en['fixture.guardPlaque'] === 'This plaque has been on record since opening day.' && dict.ja['fixture.guardPlaque'] === 'この札は、開館時から記録にあります。');
+  {
+    // a fixture without a note is still a wrong report
+    const plain = makeNight(2, { ...n5, spawnMin: 1e6, spawnMax: 1e6, fixtures: [{ room: 'preplab', exhibit: { ...plaqueFx.exhibit } }] });
+    check('fixture without note -> No anomaly (counted, lock)', plain.report('preplab', 'guard-plaque') === 'none' && plain.falseReports === 1 && plain.locked);
+    // the finale (no lock there anyway) still answers the plaque
+    const fin = makeNight(2, { ...n5, spawnMin: 1e6, spawnMax: 1e6 });
+    fin.startFinale([]);
+    check('plaque during the finale -> its own answer', fin.report('preplab', 'guard-plaque') === 'fixture' && fin.falseReports === 0);
+  }
+  {
+    const mainSrc = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
+    check('main.js: the fixture line in the usual colour, the flag saved', /res === 'fixture'/.test(mainSrc) && /monitor\.toast\(t\(fx\.note\), ''/.test(mainSrc) && /saved\[fx\.flag\] = true;\s*persist\(\);/.test(mainSrc));
+    check('main.js: the ending gets foundPlaque', /foundPlaque: saved\.foundPlaque === true/.test(mainSrc));
+    check('audio: the fixture answer plays no bad sound', !/'fixture'/.test(readFileSync(join(ROOT, 'src/audio.js'), 'utf8')));
+    const storageSrc = readFileSync(join(ROOT, 'src/storage.js'), 'utf8');
+    check('foundPlaque: saved (default false), ?reset clears it with the save', /foundPlaque: false/.test(storageSrc) && normalize(null).foundPlaque === false && normalize(JSON.parse(JSON.stringify({ foundPlaque: true }))).foundPlaque === true && normalize({ foundPlaque: 'yes' }).foundPlaque === false && /if \(params\.reset\) storage\.clear\(\);/.test(mainSrc) && /removeItem\(KEY\)/.test(storageSrc));
+  }
   check('no plaque before night 5', makeNight(2, nightConfig(4)).fixturesIn('preplab').length === 0);
   check('no finale before night 5', (() => {
     const n4 = makeNight(2, nightConfig(4));
@@ -1656,6 +1724,18 @@ section('plaque rail');
   night.force('ovi-label');
   check('report from the rewritten plaque -> fixed', night.report('cretaceous', picked.dataset.ex) === 'fixed');
   check('the feed click uses pickedExhibit', /pickedExhibit\(e\.target\)/.test(readFileSync(join(ROOT, 'src/camera.js'), 'utf8')));
+  // the wall / floor (nothing picked) opens the room popup; blocked states open nothing
+  const wall = pickedExhibit(fake('.room-bg', 'x'));
+  check('wall / floor click -> room popup', wall === null && feedAction(wall) === 'room');
+  check('exhibit / plaque / shadow click -> its popup', feedAction(picked) === 'exhibit' && feedAction(pickedExhibit(fake('.exhibit', SHADOW))) === 'exhibit');
+  check('wall click while a popup is open -> only closes it', feedAction(null, { popupOpen: true }) === 'close' && feedAction(picked, { popupOpen: true }) === 'exhibit');
+  check('locked / NO SIGNAL / daytime record -> nothing opens', feedAction(null, { blocked: true }) === 'close' && feedAction(picked, { blocked: true }) === 'close');
+  {
+    const camSrc = readFileSync(join(ROOT, 'src/camera.js'), 'utf8');
+    check('room popup: "yes" reports the room (exhibit null)', /this\.cb\.onReport\(id === ROOM \? null : id\)/.test(camSrc) && ROOM.startsWith('@') && !rooms.some((r) => r.exhibits.some((e) => e.id === ROOM)));
+    check('room popup asks "Report this room?"', /exId === ROOM \? 'report\.room'/.test(camSrc) && dict.en['report.room'] === 'Report this room?' && dict.ja['report.room'] === 'この部屋を報告しますか？');
+    check('the wall gets no hover look of its own', !/\.(room-bg|wall|floor)[^{]*:hover/.test(readFileSync(join(ROOT, 'style.css'), 'utf8')));
+  }
   // lines at the bottom of the feed stay above the rail
   const railPx = FEED.h * RAIL.h;
   for (const sel of ['.toast', '.card-line', '.cue']) check(`${sel} above the plaque rail`, num(sel, 'bottom') >= railPx, String(num(sel, 'bottom')));
@@ -2230,6 +2310,16 @@ section('ending closure');
   const sheet = dutyHtml(got, arch(15));
   check('duty sheet shows each number', [`<dd>${want.found}</dd>`, `<dd>${want.missed}</dd>`, `<dd>${want.falseReports}</dd>`, `<dd>${want.retries}</dd>`, `<dd>${want.archiveUses}</dd>`, `<dd>15 / 15</dd>`].every((s) => sheet.includes(s)), sheet);
   check('duty sheet: "Archive photos used" / 昼の記録を使った回数', sheet.includes('<dt>Archive photos used</dt><dd>7</dd>') && dict.ja['duty.archiveUses'] === '昼の記録を使った回数' && !('duty.archiveTime' in dict.en) && !('duty.archiveTime' in dict.ja));
+  check('duty sheet: no plaque row without foundPlaque', !sheet.includes('Prep Lab') && (sheet.match(/class="duty-row"/g) || []).length === 6);
+  {
+    const withPlaque = dutyHtml(got, arch(15), { foundPlaque: true });
+    check('duty sheet: one more row with foundPlaque (en)', (withPlaque.match(/class="duty-row"/g) || []).length === 7 && withPlaque.includes('<dt>The plaque in the Prep Lab</dt><dd>read</dd>'), withPlaque);
+    const viaParts = (fp) => endingParts('keep', { totals: got, archive: arch(3), lastLog, foundPlaque: fp }).find((p) => p.id === 'duty').html;
+    check('ending: the plaque row only with foundPlaque', viaParts(true).includes('Prep Lab') && !viaParts(false).includes('Prep Lab') && !endingParts('keep', { totals: got, archive: arch(3), lastLog }).find((p) => p.id === 'duty').html.includes('Prep Lab'));
+    setLang('ja');
+    check('duty sheet: 標本準備室の札：読んだ (ja)', dutyHtml(got, arch(15), { foundPlaque: true }).includes('<dt>標本準備室の札</dt><dd>読んだ</dd>'));
+    setLang('en');
+  }
   check('duty sheet: no ranks', !/\b[SABC] rank|rank|評価/i.test(sheet + dict.en['duty.title'] + dict.ja['duty.title']));
   check('main.js keeps the duty record', /recordClear\(saved, n\.number, n\.duty\)/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')) && /recordFail\(saved, n\.number\)/.test(readFileSync(join(ROOT, 'src/main.js'), 'utf8')));
 

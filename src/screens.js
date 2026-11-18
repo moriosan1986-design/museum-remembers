@@ -376,7 +376,8 @@ export function endingNo(choice) {
 // The duty record after night 5: the totals of the five nights on a guard's sheet, numbers only.
 // totals: storage.dutyTotals() (null -> "—"), archive: { n, total } theory cards open.
 // Under it, while the archive is not complete, the hint about the drawer.
-export function dutyHtml(totals, archive) {
+// foundPlaque: the guard's plaque was reported (one more row; no row otherwise)
+export function dutyHtml(totals, archive, { foundPlaque = false } = {}) {
   const num = (v, key) => (v === null || v === undefined ? '—' : key ? t(key, { n: v }) : String(v));
   const rows = [
     ['duty.found', num(totals.found)],
@@ -386,6 +387,7 @@ export function dutyHtml(totals, archive) {
     ['duty.archiveUses', num(totals.archiveUses)],
     ['duty.archive', `${archive.n} / ${archive.total}`],
   ];
+  if (foundPlaque) rows.push(['duty.plaque', t('duty.plaque.read')]);
   return (
     `<div class="duty-sheet">` +
     `<div class="log-head">${esc(t('duty.title'))}</div>` +
@@ -397,9 +399,10 @@ export function dutyHtml(totals, archive) {
 
 // The parts of the ending, in order: 6:00 + the line for the choice -> the shared line -> the ending's name
 // -> the duty record -> (archive complete: "one more page" -> R's last entry -> TRUE ENDING) -> credits.
-// opts: { totals, archive: { n, total }, lastLog: { en, ja } | null }. lastLog is only used with the archive complete.
+// opts: { totals, archive: { n, total }, lastLog: { en, ja } | null, foundPlaque }. lastLog is only used with the
+// archive complete. foundPlaque: one more row in the duty record.
 // Each part: { id, cls, html, ms }.
-export function endingParts(choice, { totals, archive, lastLog = null } = {}) {
+export function endingParts(choice, { totals, archive, lastLog = null, foundPlaque = false } = {}) {
   const T = ENDING_TIMING;
   const arch = archive || { n: 0, total: 0 };
   const parts = [
@@ -411,7 +414,7 @@ export function endingParts(choice, { totals, archive, lastLog = null } = {}) {
       html: `<div class="end-label">${esc(endingNo(choice))}</div><div class="end-name">${esc(t(`ending.mark.${choice === 'restore' ? 'restore' : 'keep'}`))}</div>`,
       ms: T.name,
     },
-    { id: 'duty', cls: 'end-duty', html: dutyHtml(totals || {}, arch), ms: T.duty },
+    { id: 'duty', cls: 'end-duty', html: dutyHtml(totals || {}, arch, { foundPlaque: !!foundPlaque }), ms: T.duty },
   ];
   if (lastLog && arch.total > 0 && arch.n >= arch.total) {
     parts.push(

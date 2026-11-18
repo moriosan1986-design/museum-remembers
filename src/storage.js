@@ -13,6 +13,7 @@ const DEFAULTS = {
   seenPlain: [], // plain anomaly ids that have appeared in any night (unseen ones come first)
   endings: [], // endings seen: 'restore' | 'keep'
   trueEnding: false, // true once R's last entry has been shown (it stays in the archive)
+  foundPlaque: false, // true once the guard's plaque (night 5, Prep Lab) has been reported: a line in the duty record
   // Per night (key: night number): the numbers of the last clear { found, missed, falseReports, archiveUses }
   // and fails (nights lost, added up). Saves from before this field have no numbers: shown as "—".
   // (Saves from before the photo had a number of uses keep archiveSeconds instead of archiveUses: that row is "—".)
@@ -98,6 +99,7 @@ export function normalize(data) {
     if (isPlainObject(v) && !isPlainObject(out[k])) out[k] = {};
   }
   out.trueEnding = out.trueEnding === true;
+  out.foundPlaque = out.foundPlaque === true;
   return out;
 }
 

@@ -356,6 +356,7 @@ function showEnding(choice) {
     totals: storage.dutyTotals(saved, LAST_NIGHT),
     archive,
     lastLog,
+    foundPlaque: saved.foundPlaque === true,
     onTrueEnding: () => {
       saved.trueEnding = true;
       persist();
@@ -452,6 +453,14 @@ function report(exId) {
     openCards();
   } else if (res === 'absent') {
     monitor.toast(t('report.absent'), 'bad');
+  } else if (res === 'fixture') {
+    // a fixture with its own answer (the guard's plaque): neither right nor wrong, the usual colour
+    const fx = game.night.lastFixture;
+    monitor.toast(t(fx.note), '', 3000); // a whole sentence: a little longer than "No anomaly"
+    if (fx.flag && saved[fx.flag] !== true) {
+      saved[fx.flag] = true;
+      persist();
+    }
   } else if (res === 'none') {
     monitor.toast(t('report.none'), 'bad');
   }

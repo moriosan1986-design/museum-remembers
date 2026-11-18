@@ -29,8 +29,10 @@
 //                         (waits until the player is not looking at that room; hintTip: i18n key of a tip
 //                         shown with the hint)
 //   fixtures            : fixed extra things in a room for the whole night, not anomalies
-//                         [{ room, exhibit: { id, nameKey, x, y, w, kind: 'plaque' } }]
-//                         (reporting one is a wrong report: "No anomaly")
+//                         [{ room, exhibit: { id, nameKey, x, y, w, kind: 'plaque' }, note, flag }]
+//                         (reporting one is a wrong report: "No anomaly". With note (i18n key) it is not:
+//                         that one line shows instead, no count, no lock. flag: save field set true once
+//                         it has been reported, e.g. foundPlaque for a line in the duty record)
 //   finale              : null, or { hour, room, exhibit, look }: at this clock hour (5.5 = 5:30) every other
 //                         anomaly and camera trouble stops, and the exhibit takes the look (src/silhouettes.js)
 //                         that no restoration ever had. Reporting it offers two choices instead of a report.
@@ -128,7 +130,14 @@ export const nights = [
     types: [...ANOMALY_TYPES],
     noise: { everyMin: 8, everyMax: 16, durMin: 0.3, durMax: 0.8 },
     signalLoss: { everyMin: 25, everyMax: 45, durMin: 3, durMax: 6 },
-    fixtures: [{ room: 'preplab', exhibit: { id: 'guard-plaque', nameKey: 'ex.guardPlaque', x: 30, y: 46, w: 12, kind: 'plaque' } }],
+    fixtures: [
+      {
+        room: 'preplab',
+        exhibit: { id: 'guard-plaque', nameKey: 'ex.guardPlaque', x: 30, y: 46, w: 12, kind: 'plaque' },
+        note: 'fixture.guardPlaque',
+        flag: 'foundPlaque',
+      },
+    ],
     finale: { hour: 5.5, room: 'cretaceous', exhibit: 'trex', look: 'trex-unknown' },
   },
 ];
