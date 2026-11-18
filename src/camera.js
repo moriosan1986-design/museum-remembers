@@ -327,6 +327,18 @@ export function pickedExhibit(target) {
   return el && el.dataset && el.dataset.ex ? el : null;
 }
 
+// The popup is for the room itself (a click on the wall / floor): "yes" reports the room (exhibit null)
+export const ROOM = '@room';
+
+// What a click on the feed (not on the popup) does: 'exhibit' (its popup), 'room' (the room popup) or 'close'.
+//   ex: pickedExhibit(target). blocked: locked / NO SIGNAL / daytime record on screen -> nothing opens.
+//   A click on the wall / floor while a popup is open only closes it (as before).
+export function feedAction(ex, { blocked = false, popupOpen = false } = {}) {
+  if (blocked) return 'close';
+  if (ex) return 'exhibit';
+  return popupOpen ? 'close' : 'room';
+}
+
 // Nearer exhibits (larger y) are drawn in front; a copy sits just in front of its original
 export function exhibitZ(it) {
   return Math.round(it.ex.y + it.dy) * 2 + (it.copy ? 1 : 0);
@@ -542,14 +554,16 @@ export class Monitor {
         const id = this.popupFor;
         const act = btn.dataset.act;
         this.closePopup();
-        if (act === 'yes' && id) this.cb.onReport(id);
+        if (act === 'yes' && id) this.cb.onReport(id === ROOM ? null : id);
         else if (act === 'restore' || act === 'keep') this.cb.onChoose(act);
         return;
       }
       if (e.target.closest('.popup')) return;
       const ex = pickedExhibit(e.target); // an exhibit, or its plaque on the rail
       const blocked = ['locked', 'nosignal', 'archive'].some((c) => this.feed.classList.contains(c));
-      if (ex && !blocked) this.openPopup(ex);
+      const act = feedAction(ex, { blocked, popupOpen: this.popupFor !== null });
+      if (act === 'exhibit') this.openPopup(ex);
+      else if (act === 'room') this.openRoomPopup(e.clientX, e.clientY);
       else this.closePopup();
     });
   }
@@ -627,13 +641,13 @@ export class Monitor {
     this._cueTimer = setTimeout(() => this.cueEl.classList.remove('show'), ms);
   }
 
-  // "Report an anomaly?" — or, on the night 5 unknown shape, its two choices
+  // "Report an anomaly?" ("Report this room?" for the wall / floor) — or, on the night 5 unknown shape, its two choices
   popupContent(exId) {
     const choice = this.unknownHere !== null && exId === this.unknownHere;
     const btns = choice
       ? [['restore', 'finale.restore', ''], ['keep', 'finale.keep', '']]
       : [['yes', 'report.yes', ''], ['no', 'report.no', 'ghost']];
-    this.popup.querySelector('.popup-q').textContent = t(choice ? 'finale.ask' : 'report.ask');
+    this.popup.querySelector('.popup-q').textContent = t(choice ? 'finale.ask' : exId === ROOM ? 'report.room' : 'report.ask');
     this.popup.querySelector('.popup-btns').innerHTML = btns
       .map(([act, key, cls]) => `<button class="btn small ${cls}" data-act="${act}">${esc(t(key))}</button>`)
       .join('');
@@ -644,11 +658,24 @@ export class Monitor {
     this.popupFor = exEl.dataset.ex;
     this.popupContent(this.popupFor);
     this.popup.classList.remove('hidden');
-    const feedRect = this.feed.getBoundingClientRect();
     const r = (exEl.querySelector('.hit') || exEl).getBoundingClientRect(); // art: above the model, not its empty margin
+    this.placePopup(r.left + r.width / 2, r.top);
+  }
+
+  // The room itself (a click on the wall / floor): the popup right where it was clicked
+  openRoomPopup(clientX, clientY) {
+    this.popupFor = ROOM;
+    this.popupContent(ROOM);
+    this.popup.classList.remove('hidden');
+    this.placePopup(clientX, clientY);
+  }
+
+  // Popup above this point of the window (client px), kept whole on the feed
+  placePopup(clientX, clientY) {
+    const feedRect = this.feed.getBoundingClientRect();
     const sx = this.feed.offsetWidth / feedRect.width; // undo stage scaling
-    const x = (r.left + r.width / 2 - feedRect.left) * sx;
-    const y = (r.top - feedRect.top) * sx;
+    const x = (clientX - feedRect.left) * sx;
+    const y = (clientY - feedRect.top) * sx;
     const half = this.popup.offsetWidth / 2 + 8; // keep the whole popup on the feed
     const px = Math.max(half, Math.min(this.feed.offsetWidth - half, x));
     const py = Math.max(this.popup.offsetHeight + 18, y);
@@ -691,11 +718,11 @@ export class Monitor {
     this.popup.classList.add('hidden');
   }
 
-  toast(text, kind = '') {
+  toast(text, kind = '', ms = 1600) {
     this.toastEl.textContent = text;
     this.toastEl.className = `toast show ${kind}`;
     clearTimeout(this._toastTimer);
-    this._toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), 1600);
+    this._toastTimer = setTimeout(() => this.toastEl.classList.remove('show'), ms);
   }
 
   sweep(now) {

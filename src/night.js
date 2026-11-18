@@ -143,6 +143,12 @@ export class Night {
     return (this.config.fixtures || []).filter((f) => f.room === roomId).map((f) => f.exhibit);
   }
 
+  // The fixture entry { room, exhibit, note?, flag? } reported as exhibitId in this room, or null
+  fixtureAt(roomId, exhibitId) {
+    if (exhibitId === null || exhibitId === undefined) return null;
+    return (this.config.fixtures || []).find((f) => f.room === roomId && f.exhibit && f.exhibit.id === exhibitId) || null;
+  }
+
   isUnknown(roomId, exhibitId) {
     return !!(this.unknown && this.unknown.room === roomId && this.unknown.exhibit === exhibitId);
   }
@@ -290,8 +296,11 @@ export class Night {
     }
   }
 
-  // Returns 'fixed' | 'repelled' | 'absent' | 'none' | 'choice' | 'locked' | 'archive' | 'ended'
+  // exhibitId null = the room itself (wall / floor): fixes only a room-wide anomaly (dark), else a wrong report.
+  // Returns 'fixed' | 'repelled' | 'absent' | 'fixture' | 'none' | 'choice' | 'locked' | 'archive' | 'ended'
   //   absent: the exhibit has left its pedestal; reporting the pedestal cannot bring it back (no lock)
+  //   fixture: a fixture with a note (the guard's plaque): not a wrong report, no lock; its note key is in
+  //            lastFixture.note (the same answer every time, the fixture stays)
   //   archive: the daytime record photo is on screen; nothing is reported (no lock)
   //   choice: the unknown shape (night 5 finale) cannot be reported, it asks for choose() instead
   //   In the finale a wrong report does not lock the cameras (there is nothing left to verify).
@@ -302,6 +311,7 @@ export class Night {
     if (this.locked) return 'locked';
     const def = this.engine.report(roomId, exhibitId);
     this.lastDef = def;
+    this.lastFixture = null;
     if (def) {
       this.found++;
       if (def.kind === 'theory' && !this.fixedTheory.includes(def.id)) this.fixedTheory.push(def.id);
@@ -313,6 +323,11 @@ export class Night {
       return 'fixed';
     }
     if (this.engine.isAbsent(roomId, exhibitId)) return 'absent';
+    const fx = this.fixtureAt(roomId, exhibitId);
+    if (fx && fx.note) {
+      this.lastFixture = fx;
+      return 'fixture';
+    }
     this.falseReports++;
     if (!this.unknown) this.lock = this.config.falseReportLock;
     return 'none';
