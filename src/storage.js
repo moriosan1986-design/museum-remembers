@@ -9,8 +9,8 @@ const DEFAULTS = {
   clearedNight: 0, // highest night cleared
   reduceScare: false, // true -> the failure shows only the blackout and the text (no face at the camera)
   cards: [], // archive card ids opened, in the order they opened (data/archive.js)
-  seenTheory: [], // theory anomaly ids that have appeared in any night (unseen ones come first)
-  seenPlain: [], // plain anomaly ids that have appeared in any night (unseen ones come first)
+  seenTheory: [], // theory anomaly ids that appeared in a cleared night (unseen ones come first)
+  seenPlain: [], // plain anomaly ids that appeared in a cleared night (unseen ones come first)
   endings: [], // endings seen: 'restore' | 'keep'
   trueEnding: false, // true once R's last entry has been shown (it stays in the archive)
   foundPlaque: false, // true once the guard's plaque (night 5, Prep Lab) has been reported: a line in the duty record
@@ -80,6 +80,14 @@ export function addUnique(saved, field, id) {
 export function openNights(clearedNight, lastNight) {
   const top = Math.max(1, Math.min(lastNight, (Number(clearedNight) || 0) + 1));
   return Array.from({ length: top }, (_, i) => i + 1);
+}
+
+// The first run: night lastNight never cleared and no ending seen. Then an anomaly shown once never comes again
+// (src/anomaly-engine.js firstRun). ?reset clears the save, so it is the first run again.
+export function firstRun(saved, lastNight) {
+  const s = saved || {};
+  const endings = Array.isArray(s.endings) ? s.endings : [];
+  return (Number(s.clearedNight) || 0) < lastNight && endings.length === 0;
 }
 
 // Can the archive show night n's security log? Once its page has been shown (logsRead), or the night has been

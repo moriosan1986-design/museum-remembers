@@ -292,7 +292,17 @@ const sound = audio.createSoundDirector({
 function beginMonitor(n) {
   sound.reset();
   const seed = params.seed || randomSeed();
-  game.night = new Night({ number: n, config: nightConfig(n), rooms, anomalies, seed, nightSeconds: NIGHT_SECONDS, seenTheory: saved.seenTheory, seenPlain: saved.seenPlain });
+  game.night = new Night({
+    number: n,
+    config: nightConfig(n),
+    rooms,
+    anomalies,
+    seed,
+    nightSeconds: NIGHT_SECONDS,
+    seenTheory: saved.seenTheory,
+    seenPlain: saved.seenPlain,
+    firstRun: storage.firstRun(saved, LAST_NIGHT),
+  });
   game.newCards = [];
   game.cam = 0;
   if (params.anomaly) game.night.force(params.anomaly);
@@ -311,6 +321,7 @@ function finishNight() {
   const n = game.night;
   n.stopArchive();
   if (n.state === 'cleared') {
+    rememberShown(n); // before clearedNight / endings: the first run is over only after this night
     saved.clearedNight = Math.max(saved.clearedNight || 0, n.number);
     storage.recordClear(saved, n.number, n.duty); // duty record: the last clear of the night counts
     if (n.choice) storage.addUnique(saved, 'endings', n.choice);
@@ -407,15 +418,14 @@ function openCards() {
   }
 }
 
-// Anomalies that appeared are remembered across nights (unseen ones come first)
-function noteSeen(events) {
-  let changed = false;
-  for (const ev of events) {
-    if (ev.type !== 'spawn') continue;
-    const def = anomalies.find((a) => a.id === ev.id);
-    if (def && storage.addUnique(saved, def.kind === 'theory' ? 'seenTheory' : 'seenPlain', def.id)) changed = true;
+// Anomalies that appeared in a cleared night are remembered across nights (unseen ones come first; in the first
+// run they never come again). Called as the night is cleared: a lost night's anomalies may come again on the retry.
+// The caller saves.
+function rememberShown(n) {
+  for (const id of n.shown) {
+    const def = anomalies.find((a) => a.id === id);
+    if (def) storage.addUnique(saved, def.kind === 'theory' ? 'seenTheory' : 'seenPlain', def.id);
   }
-  if (changed) persist();
 }
 
 // ---------- monitor actions ----------
@@ -541,7 +551,6 @@ function frame(now) {
       }
       if (ev.type === 'cleared' && night.unknown) audio.resetScene(); // dawn ends the tone
     }
-    noteSeen(events);
     sound.onEvents(events.filter((ev) => ev.type !== 'unknown')); // already started above
     sound.update(dt, night, viewed);
   }
