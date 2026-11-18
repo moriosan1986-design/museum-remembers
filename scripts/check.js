@@ -5,8 +5,8 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 import { spawnSync } from 'node:child_process';
 
 import { rooms } from '../data/rooms.js';
-import { anomalies, oldVariant } from '../data/anomalies.js';
-import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT, ANOMALY_TYPES } from '../data/nights.js';
+import { anomalies, oldVariant, MARK, MARK_TYPES, occupies, clash } from '../data/anomalies.js';
+import { nights, nightConfig, NIGHT_SECONDS, LAST_NIGHT, ANOMALY_TYPES, NEW_TYPES } from '../data/nights.js';
 import { cards, cardText, cardById, cardTag } from '../data/archive.js';
 import { logs, logFor, lastLog } from '../data/logs.js';
 import { dict } from '../src/i18n.js';
@@ -17,7 +17,7 @@ import { openNights, addUnique, normalize, recordClear, recordFail, dutyTotals }
 import { parseParams, touchMode, portraitBlocked, pauseForPortrait, TOUCH_SHORT_SIDE } from '../src/params.js';
 import { TOUCH, setTouchLayout, isTouchLayout, railTop, railMetrics, sideHtml, sideTouchHeight, textWidth } from '../src/camera.js';
 import { setTouchText, t } from '../src/i18n.js';
-import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState, feedAction, ROOM } from '../src/camera.js';
+import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState, feedAction, ROOM, markLayout, marksHtml, TRAIL, FIGURE } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
 import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
@@ -114,10 +114,26 @@ for (const a of anomalies) {
   check(`anomaly ${a.id} effect type`, ANOMALY_TYPES.includes(type), type);
   if (type === 'dark') {
     check(`anomaly ${a.id} dark has no exhibit`, a.exhibit === null);
+  } else if (MARK_TYPES.includes(type)) {
+    // footprints / a figure: reported themselves, not an exhibit and not the room
+    check(`anomaly ${a.id} reported as its mark`, a.exhibit === MARK[type] && a.kind === 'plain' && !(room && room.exhibits.some((e) => e.id === a.exhibit)));
+    if (type === 'prints') {
+      const tr = a.effect.trail || {};
+      check(`anomaly ${a.id} footprints come from an exhibit of the room`, !!(room && room.exhibits.some((e) => e.id === a.effect.from)), a.effect.from);
+      check(`anomaly ${a.id} trail inside the feed`, ['x0', 'y0', 'x1', 'y1'].every((k) => typeof tr[k] === 'number' && tr[k] > 0 && tr[k] < 100));
+    } else {
+      check(`anomaly ${a.id} figure inside the feed`, [a.effect.x, a.effect.y].every((v) => typeof v === 'number' && v > 0 && v < 100));
+    }
   } else {
     const ex = room && room.exhibits.find((e) => e.id === a.exhibit);
     check(`anomaly ${a.id} exhibit exists`, !!ex, a.exhibit);
     if (type === 'old') check(`anomaly ${a.id} exhibit has its old look (${oldVariant(a)})`, !!(ex && ex.look[oldVariant(a)]) && ['old', 'old2'].includes(oldVariant(a)));
+    if (type === 'swap') {
+      const other = room && room.exhibits.find((e) => e.id === a.effect.with);
+      check(`anomaly ${a.id} swaps with another exhibit of the room`, !!other && a.effect.with !== a.exhibit && a.kind === 'plain', a.effect.with);
+      check(`anomaly ${a.id} swaps two standing models`, !!ex && !!other && !ex.hang && !other.hang);
+    }
+    if (type === 'upside') check(`anomaly ${a.id} upside down: only a hung model`, !!(ex && ex.hang === true));
   }
   if (type === 'label') check(`anomaly ${a.id} label key`, a.effect.labelKey in dict.en, a.effect.labelKey);
 }
@@ -1092,19 +1108,29 @@ section('five nights');
   // plain anomalies are remembered too: the ones no night has shown come before the ones seen before
   const plainDefs = anomalies.filter((a) => a.kind === 'plain');
   const plainOnly = { ...n1, scripted: [], spawnMin: 0.5, spawnMax: 0.5, maxActive: 99, theoryRatio: 0, newTheory: 0, plainMissAfter: 9999, types: [...ANOMALY_TYPES] };
-  const firstPlains = (seed, seenPlain, count) => {
+  // jumped: a seen one that came while a never-seen one could have been placed (nothing is fixed here, so one
+  // that shares an exhibit with one already out, or clashes with it, can wait for good)
+  const firstPlains = (seed, seenPlain, count, jumped = []) => {
     const eng = new AnomalyEngine({ rooms, anomalies, config: plainOnly, seed, seenPlain });
+    const seenList = Array.isArray(seenPlain) ? seenPlain : []; // a broken save counts as nothing seen
     const out = [];
-    for (let t = 0.25; t < 120 && out.length < count; t += 0.25) for (const ev of eng.update(t, 'corridor')) if (ev.type === 'spawn') out.push(ev.id);
+    for (let t = 0.25; t < 120 && out.length < count; t += 0.25) {
+      const waiting = plainDefs.filter((d) => !seenList.includes(d.id) && !eng.used.has(d.id) && eng.canPlace(d, 'corridor')).map((d) => d.id);
+      for (const ev of eng.update(t, 'corridor')) {
+        if (ev.type !== 'spawn') continue;
+        if (seenList.includes(ev.id) && waiting.length) jumped.push(`${ev.id} before ${waiting.join('/')}`);
+        out.push(ev.id);
+      }
+    }
     return out;
   };
   {
     const bad = [];
     for (let seed = 1; seed <= 10; seed++) {
       const seenPlain = plainDefs.filter((_, i) => i % 3 !== seed % 3).map((d) => d.id); // about two thirds seen
-      const fresh = plainDefs.length - seenPlain.length;
-      const got = firstPlains(seed, seenPlain, fresh);
-      if (got.length !== fresh || got.some((id) => seenPlain.includes(id))) bad.push(`seed ${seed}: ${got.join(',')}`);
+      const jumped = [];
+      const got = firstPlains(seed, seenPlain, plainDefs.length, jumped);
+      if (jumped.length || got.length === 0 || seenPlain.includes(got[0])) bad.push(`seed ${seed}: ${jumped.join(', ')} | ${got.join(',')}`);
       // and then the ones seen before, still no repeat within the night
       const all = firstPlains(seed, seenPlain, plainDefs.length);
       if (new Set(all).size !== all.length) bad.push(`seed ${seed}: repeat ${all.join(',')}`);
@@ -1312,8 +1338,11 @@ section('security log');
     const words = l.en.split(/\s+/).filter((w) => /[A-Za-z]/.test(w)).length;
     const chars = l.ja.replace(/\s/g, '').length;
     check(`log ${n}: not blank`, l.blank === false && l.en.length > 0 && l.ja.length > 0);
-    check(`log ${n}: 60-100 words (en)`, words >= 60 && words <= 100, String(words));
-    check(`log ${n}: 150-250 characters (ja)`, chars >= 150 && chars <= 250, String(chars));
+    // night 4 got four lines more for the new kinds (memo 22): up to 120 words / 300 characters
+    const maxWords = n === 4 ? 120 : 100;
+    const maxChars = n === 4 ? 300 : 250;
+    check(`log ${n}: 60-${maxWords} words (en)`, words >= 60 && words <= maxWords, String(words));
+    check(`log ${n}: 150-${maxChars} characters (ja)`, chars >= 150 && chars <= maxChars, String(chars));
   }
   const l5 = logFor(5);
   check('log 5: blank page', l5.blank === true && l5.en === '' && l5.ja === '');
@@ -1894,7 +1923,7 @@ section('pacing / clarity');
 }
 {
   // the kinds: six, no shift, night by night
-  check('six kinds', ANOMALY_TYPES.join() === 'old,duplicate,vanish,label,dark,flip');
+  check('ten kinds (four of them from memo 22)', ANOMALY_TYPES.join() === 'old,duplicate,vanish,label,dark,flip,swap,upside,prints,intruder' && NEW_TYPES.join() === 'swap,upside,prints,intruder');
   check('no shift anomaly left in the data', anomalies.every((a) => a.effect.type !== 'shift') && !anomalies.some((a) => /shift/.test(a.id)));
   for (const r of rooms.filter((r) => !r.corridor)) {
     const n = anomalies.filter((a) => a.room === r.id && a.kind === 'plain').length;
@@ -1904,8 +1933,8 @@ section('pacing / clarity');
     1: 'old,duplicate,vanish',
     2: 'old,duplicate,vanish,label',
     3: 'old,duplicate,vanish,label,dark,flip',
-    4: 'old,duplicate,vanish,label,dark,flip',
-    5: 'old,duplicate,vanish,label,dark,flip',
+    4: 'old,duplicate,vanish,label,dark,flip,swap,upside,prints',
+    5: 'old,duplicate,vanish,label,dark,flip,swap,upside,prints,intruder',
   };
   for (const n of nights) check(`night ${n.night} types`, Array.isArray(n.types) && ANOMALY_TYPES.filter((x) => n.types.includes(x)).join() === wantTypes[n.night] && n.types.length === wantTypes[n.night].split(',').length, String(n.types));
   check('every type of the data is listed', anomalies.every((a) => ANOMALY_TYPES.includes(a.effect.type)));
@@ -1973,8 +2002,8 @@ section('pacing / clarity');
   check('rules as in the memo (en)', ['Watch every camera.', 'If an exhibit is wrong, select it and report it.', 'Do not leave your post before dawn.'].join('|') === HOWTO_RULES.map((k) => dict.en[k]).join('|'));
   check('rules as in the memo (ja)', ['すべてのカメラを見張ること。', '展示に異変を見つけたら、その展示を選んで報告すること。', '夜明けまで、持ち場を離れないこと。'].join('|') === HOWTO_RULES.map((k) => dict.ja[k]).join('|'));
   // the kind words stay: they name what was missed ("Missed: CAM n (kind)")
-  const words = { old: '姿が古くなる', duplicate: '1体増える', vanish: 'いなくなる', label: '札が書き換わる', dark: '照明が落ちる', flip: '向きが逆になる' };
-  const wordsEn = { old: 'Old shape', duplicate: 'One extra', vanish: 'Missing', label: 'Plaque changed', dark: 'Lights out', flip: 'Facing the wrong way' };
+  const words = { old: '姿が古くなる', duplicate: '1体増える', vanish: 'いなくなる', label: '札が書き換わる', dark: '照明が落ちる', flip: '向きが逆になる', swap: '入れかわる', upside: 'さかさまになる', prints: '足あとが残る', intruder: 'だれかいる' };
+  const wordsEn = { old: 'Old shape', duplicate: 'One extra', vanish: 'Missing', label: 'Plaque changed', dark: 'Lights out', flip: 'Facing the wrong way', swap: 'Changed places', upside: 'Upside down', prints: 'Footprints', intruder: 'Someone there' };
   check('kind words kept for the missed note', ANOMALY_TYPES.every((x) => dict.ja[`type.${x}`] === words[x] && dict.en[`type.${x}`] === wordsEn[x]));
   // the night 1 hint stays, only on night 1
   check('hint "Check CAM n" only on night 1', nights.filter((n) => (n.scripted || []).some((s) => s.hintAfter != null)).map((n) => n.night).join() === '1');
@@ -2207,6 +2236,265 @@ section('pacing / clarity');
   const main = readFileSync(join(ROOT, 'src/main.js'), 'utf8');
   check('main.js: fixed -> explain line after the sweep, before the card', /showLine\(t\(explainKey\(game\.night\.lastDef\)\), 2000, SWEEP_MS\);\s*openCards\(\)/.test(main));
   check('main.js: missed -> noteMissed', /noteMissed\(t\('hud\.missed'/.test(main));
+}
+
+// ---------- new kinds (memo 22): changed places, upside down, footprints, someone standing ----------
+section('new kinds');
+{
+  const by = (id) => anomalies.find((a) => a.id === id);
+  const meets = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+  // the eleven, where they are
+  const want = {
+    'triassic-swap': 'triassic swap', 'jurassic-swap': 'jurassic swap', 'cretaceous-swap': 'cretaceous swap',
+    'elasmo-upside': 'seasky upside', 'ptera-upside': 'seasky upside',
+    'triassic-prints': 'triassic prints', 'jurassic-prints': 'jurassic prints', 'cretaceous-prints': 'cretaceous prints',
+    'jurassic-intruder': 'jurassic intruder', 'cretaceous-intruder': 'cretaceous intruder', 'preplab-intruder': 'preplab intruder',
+  };
+  const got = Object.keys(want).map((id) => (by(id) ? `${by(id).room} ${by(id).effect.type}` : '-'));
+  check('the eleven new anomalies, their rooms and kinds', got.join('|') === Object.values(want).join('|'), got.join('|'));
+  check('new anomalies are all plain', Object.keys(want).every((id) => by(id).kind === 'plain'));
+  check('only the eleven are of the new kinds', anomalies.filter((a) => NEW_TYPES.includes(a.effect.type)).length === 11);
+  const pairs = ['triassic-swap', 'jurassic-swap', 'cretaceous-swap'].map((id) => `${by(id).exhibit}-${by(id).effect.with}`).join();
+  check('swap pairs (Jurassic: the back row, the Diplodocus would leave the feed)', pairs === 'coelophysis-eoraptor,apatosaurus-brachiosaurus,velociraptor-oviraptor', pairs);
+  check('footprints come from the Plateosaurus / Brachiosaurus / Spinosaurus', ['triassic-prints', 'jurassic-prints', 'cretaceous-prints'].map((id) => by(id).effect.from).join() === 'plateosaurus,brachiosaurus,spinosaurus');
+  check('upside down: hung models only', anomalies.filter((a) => a.effect.type === 'upside').every((a) => exOf(a.exhibit).hang === true));
+  {
+    // the Diplodocus / Stegosaurus pair of the memo would not fit: it leaves the feed
+    const jur = roomOf('jurassic');
+    const fake = { ...by('jurassic-swap'), exhibit: 'diplodocus', effect: { type: 'swap', with: 'stegosaurus' } };
+    const it = viewState(jur, [fake]).items.find((i) => i.ex.id === 'diplodocus');
+    check('Diplodocus <-> Stegosaurus would leave the feed (why the Jurassic pair changed)', exhibitLayout(it).figure.x1 > FEED.w);
+  }
+}
+{
+  // swap: the models change places, the plaques stay; either one fixes both; both are busy
+  for (const id of ['triassic-swap', 'jurassic-swap', 'cretaceous-swap']) {
+    const def = anomalies.find((a) => a.id === id);
+    const room = roomOf(def.room);
+    const a = exOf(def.exhibit);
+    const b = exOf(def.effect.with);
+    const items = viewState(room, [def]).items;
+    const ia = items.find((i) => i.ex.id === a.id);
+    const ib = items.find((i) => i.ex.id === b.id);
+    check(`${id}: each model stands where the other stood (x and y)`, ia.ex.x + ia.dx === b.x && ia.ex.y + ia.dy === b.y && ib.ex.x + ib.dx === a.x && ib.ex.y + ib.dy === a.y);
+    check(`${id}: each keeps its own size`, exhibitLayout(ia).figure.x1 - exhibitLayout(ia).figure.x0 === (a.w / 100) * FEED.w);
+    check(`${id}: depth (darkness) of where it stands now`, exhibitHtml(ia).includes(`--shade:${depthShade(b)}`) && exhibitHtml(ib).includes(`--shade:${depthShade(a)}`));
+    const centre = (p) => Math.round(((p.x0 + p.x1) / 2) * 10) / 10;
+    const normal = railLayout(viewState(room, []).items);
+    const swapped = railLayout(items);
+    const same = normal.every((p) => {
+      const q = swapped.find((x) => x.it.ex.id === p.it.ex.id);
+      return q && centre(q) === centre(p) && q.anchor.x === p.anchor.x && q.anchor.y === p.anchor.y && q.it.labelKey === p.it.labelKey;
+    });
+    check(`${id}: the plaques stay where they were, with their own names and leader lines`, same && swapped.length === normal.length);
+    for (const which of [a.id, b.id]) {
+      const night = quietNight(51);
+      night.force(id);
+      check(`${id}: reporting ${which} fixes both`, night.report(def.room, which) === 'fixed' && night.lastDef.id === id && night.active.length === 0 && explainKey(night.lastDef) === 'explain.swap');
+    }
+    const e = new AnomalyEngine({ rooms, anomalies, config: quiet, seed: 1 });
+    e.force(id, 0);
+    check(`${id}: both exhibits are busy while it is out`, e.exhibitBusy(def.room, a.id) && e.exhibitBusy(def.room, b.id));
+    const others = anomalies.filter((x) => x.room === def.room && x.id !== id && (occupies(x).includes(a.id) || occupies(x).includes(b.id)));
+    check(`${id}: nothing else goes on either model`, others.length >= 2 && others.every((x) => e.force(x.id, 0) === null), others.map((x) => x.id).join());
+    // the other way round: an anomaly on the partner keeps the swap out
+    const e2 = new AnomalyEngine({ rooms, anomalies, config: quiet, seed: 1 });
+    const onPartner = anomalies.find((x) => x.room === def.room && x.exhibit === b.id && x.id !== id);
+    e2.force(onPartner.id, 0);
+    check(`${id}: not while its partner has an anomaly (${onPartner.id})`, e2.force(id, 0) === null);
+  }
+  // a rewritten plaque is only a plaque: the plaques of a swap read their own names
+  check('swap: the plaque left behind names the other model (Velociraptor plaque over the Oviraptor)', (() => {
+    const items = viewState(cre, [anomalies.find((a) => a.id === 'cretaceous-swap')]).items;
+    const raptor = items.find((i) => i.ex.id === 'velociraptor');
+    const ovi = items.find((i) => i.ex.id === 'oviraptor');
+    const rail = railLayout(items);
+    const plaque = rail.find((p) => p.it.ex.id === 'velociraptor');
+    return raptor.labelKey === 'ex.velociraptor' && Math.abs(plaque.anchor.x - exhibitLayout(ovi).anchor.x) > 100 && Math.abs((ovi.ex.x + ovi.dx) / 100 * FEED.w - plaque.anchor.x) < 1e-6;
+  })());
+}
+{
+  // upside down: turned about the model itself (same clickable area), rods and all
+  for (const id of ['elasmo-upside', 'ptera-upside']) {
+    const def = anomalies.find((a) => a.id === id);
+    const room = roomOf(def.room);
+    const it = viewState(room, [def]).items.find((i) => i.ex.id === def.exhibit);
+    const plain = viewState(room, []).items.find((i) => i.ex.id === def.exhibit);
+    check(`${id}: drawn upside down`, it.upside && exhibitHtml(it).includes('class="figure upside"') && !exhibitHtml(plain).includes('upside'));
+    check(`${id}: clickable where it hangs`, JSON.stringify(exhibitLayout(it).hit) === JSON.stringify(exhibitLayout(plain).hit));
+    const night = quietNight(52);
+    night.force(id);
+    check(`${id}: reporting it fixes it`, night.report(def.room, def.exhibit) === 'fixed' && explainKey(night.lastDef) === 'explain.upside');
+  }
+  const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+  check('upside css: turned over (scaleY) about the model, between head and foot', /\.figure\.upside \{ transform: scaleY\(-1\); transform-origin: 50% calc\(\(var\(--head, 0\.06\) \+ 1 - var\(--foot, 0\.06\)\) \* 50%\); \}/.test(css));
+}
+{
+  // footprints and the figure: their own pressable element, on nothing else, not fixed by the room report
+  const by = (id) => anomalies.find((a) => a.id === id);
+  const marks = anomalies.filter((a) => MARK_TYPES.includes(a.effect.type));
+  check('six footprints / figure anomalies', marks.length === 6);
+  const fake = (cls, ex) => {
+    const el = { dataset: { ex }, closest: (sel) => (sel.split(',').map((s) => s.trim()).includes(cls) ? el : null) };
+    return el;
+  };
+  check('a click on footprints / a figure picks it', PICK.includes('.mark') && pickedExhibit(fake('.mark', MARK.prints)).dataset.ex === MARK.prints && feedAction(pickedExhibit(fake('.mark', MARK.intruder))) === 'exhibit');
+  for (const def of marks) {
+    const room = roomOf(def.room);
+    const night = quietNight(53);
+    night.force(def.id);
+    const html = feedScene(room, night).html;
+    const cls = def.effect.type === 'prints' ? 'mark prints' : 'mark intruder';
+    check(`${def.id}: drawn as its own element`, html.includes(`<div class="${cls}" data-ex="${def.exhibit}"`) && (html.match(/class="mark /g) || []).length === 1);
+    check(`${def.id}: not in the daytime record`, !feedScene(room, night, { archive: true }).html.includes('class="mark'));
+    check(`${def.id}: the room report does not fix it`, night.report(def.room, null) === 'none' && night.engine.isActive(def.id));
+    const n2 = quietNight(54);
+    n2.force(def.id);
+    check(`${def.id}: reporting it fixes it`, n2.report(def.room, def.exhibit) === 'fixed' && n2.active.length === 0 && explainKey(n2.lastDef) === `explain.${def.effect.type}`);
+    // with the lights out: the room report fixes the dark, then the mark is still there
+    const n3 = quietNight(55);
+    n3.force(`${def.room}-dark`);
+    n3.force(def.id);
+    check(`${def.id}: in a dark room the room report fixes only the dark`, n3.report(def.room, null) === 'fixed' && n3.lastDef.effect.type === 'dark' && n3.report(def.room, null) === 'none' && n3.engine.isActive(def.id));
+  }
+  {
+    // footprints: 6-8 three-toed prints from beside the pedestal, the exhibit itself unchanged
+    for (const def of marks.filter((a) => a.effect.type === 'prints')) {
+      const l = markLayout(def);
+      const room = roomOf(def.room);
+      const from = exhibitLayout(viewState(room, []).items.find((i) => i.ex.id === def.effect.from));
+      const first = l.prints[0];
+      const last = l.prints[l.prints.length - 1];
+      check(`${def.id}: 6-8 prints`, l.prints.length >= 6 && l.prints.length <= 8 && TRAIL.count === l.prints.length);
+      check(`${def.id}: from beside the pedestal of ${def.effect.from}`, Math.hypot(first.x - from.anchor.x, first.y - from.anchor.y) < 60, `${Math.round(first.x)},${Math.round(first.y)} vs ${Math.round(from.anchor.x)},${Math.round(from.anchor.y)}`);
+      check(`${def.id}: heading right and to the front (the way out)`, last.x > first.x && last.y > first.y);
+      check(`${def.id}: the exhibit stays on its pedestal, as it was`, sceneHtml(viewState(room, [def]).items) === sceneHtml(viewState(room, []).items));
+      check(`${def.id}: three toes and a heel per print`, (marksHtml([def]).match(/<ellipse /g) || []).length === l.prints.length && (marksHtml([def]).match(/<path /g) || []).length === l.prints.length);
+    }
+    for (const def of marks.filter((a) => a.effect.type === 'intruder')) {
+      const { hit } = markLayout(def);
+      check(`${def.id}: about 20 % of the feed tall`, Math.abs(hit.y1 - hit.y0 - 0.2 * FEED.h) < 1e-6 && FIGURE.h === 0.2);
+    }
+    const css = readFileSync(join(ROOT, 'style.css'), 'utf8');
+    check('marks css: under every model, pressable, the figure faint (not black)', /\.mark \{ position: absolute; z-index: 1; cursor: pointer; \}/.test(css) && /\.mark\.intruder svg \{ fill: #030505; opacity: 0\.34;/.test(css) && /\.mark\.prints ellipse \{ fill: rgba\(150, 178, 166/.test(css));
+    check('marks: no animation (they never move)', !/\.mark[^{]*\{[^}]*animation/.test(css));
+  }
+  {
+    // on no exhibit's clickable area, wall plaque or the plaque rail: every room, en / ja, PC / touch,
+    // with each anomaly that can be out with it, each exhibit gone, and the night 5 guard plaque
+    const guard = nightConfig(LAST_NIGHT).fixtures.map((f) => ({ room: f.room, ex: f.exhibit }));
+    const meets = (a, b) => a.x0 < b.x1 && b.x0 < a.x1 && a.y0 < b.y1 && b.y0 < a.y1;
+    const langWas = getLang();
+    const bad = [];
+    let cases = 0;
+    for (const touch of [false, true]) {
+      setTouchLayout(touch);
+      for (const lang of ['en', 'ja']) {
+        setLang(lang);
+        for (const def of marks) {
+          const room = roomOf(def.room);
+          const hit = markLayout(def).hit;
+          const states = [
+            { name: 'normal', defs: [] },
+            ...anomalies.filter((a) => a.room === room.id && a.id !== def.id && !clash(a, def)).map((a) => ({ name: a.id, defs: [a] })),
+            ...room.exhibits.map((e) => ({ name: `${e.id} absent`, defs: [], absent: [e.id] })),
+          ];
+          const extra = guard.filter((g) => g.room === room.id).map((g) => g.ex);
+          for (const withGuard of extra.length ? [false, true] : [false]) {
+            for (const st of states) {
+              cases++;
+              const tag = `${touch ? 'touch' : 'PC'} ${lang} ${def.id} + ${st.name}${withGuard ? ' (night 5)' : ''}`;
+              const v = viewState(room, [...st.defs, def], st.absent || [], withGuard ? extra : []);
+              for (const it of v.items) {
+                const l = exhibitLayout(it);
+                if (meets(hit, l.hit)) bad.push(`${tag}: on ${it.ex.id}${it.copy ? ' copy' : ''}`);
+                if (l.plaque && meets(hit, l.plaque)) bad.push(`${tag}: on the wall plaque`);
+              }
+              for (const p of railLayout(v.items)) if (meets(hit, p)) bad.push(`${tag}: on the plaque of ${p.it.ex.id}`);
+              for (const m of v.marks) if (m !== def && meets(hit, markLayout(m).hit)) bad.push(`${tag}: on ${m.id}`);
+            }
+          }
+          if (hit.y1 > railTop() || hit.x0 < 0 || hit.x1 > FEED.w || hit.y0 < 0) bad.push(`${touch ? 'touch' : 'PC'} ${def.id}: out of the feed or on the rail band`);
+        }
+      }
+    }
+    setTouchLayout(false);
+    setLang(langWas);
+    check(`footprints / figure on no exhibit, wall plaque, plaque or rail band (${cases} cases)`, bad.length === 0 && cases > 300, bad.slice(0, 6).join(' | '));
+    check('footprints and the figure of one room can be out together', !clash(by('jurassic-prints'), by('jurassic-intruder')) && !clash(by('cretaceous-prints'), by('cretaceous-intruder')));
+  }
+  {
+    // never with a model that moved or was added in the same room (it could stand on them)
+    const e = new AnomalyEngine({ rooms, anomalies, config: quiet, seed: 1 });
+    e.force('eoraptor-dup', 0);
+    check('footprints wait while a model is added in the room', e.force('triassic-prints', 0) === null);
+    const e2 = new AnomalyEngine({ rooms, anomalies, config: quiet, seed: 1 });
+    e2.force('jurassic-intruder', 0);
+    check('a swap waits while someone stands in the room', e2.force('jurassic-swap', 0) === null && !!e2.force('jurassic-prints', 0));
+    const e3 = new AnomalyEngine({ rooms, anomalies, config: quiet, seed: 1 });
+    e3.force('triassic-prints', 0);
+    check('footprints keep their exhibit busy (it stays on its pedestal)', e3.exhibitBusy('triassic', 'plateosaurus') && e3.force('plateo-vanish', 0) === null && !!e3.force('coelo-flip', 0));
+    check('clash is only within a room', !clash(by('triassic-prints'), by('raptor-dup')));
+  }
+}
+{
+  // the nights: none of the new kinds on nights 1-3; night 4 swap / upside / prints; night 5 the figure too.
+  // Nights 4 and 5 show at least two of the new kinds (the player fixes everything).
+  const seen = { 4: new Set(), 5: new Set() };
+  const short = [];
+  for (const n of [1, 2, 3]) check(`night ${n}: none of the new kinds allowed`, NEW_TYPES.every((x) => !nightConfig(n).types.includes(x)) && !nightConfig(n).newKinds);
+  check('night 4: swap / upside / prints, not the figure', ['swap', 'upside', 'prints'].every((x) => nightConfig(4).types.includes(x)) && !nightConfig(4).types.includes('intruder'));
+  check('night 5: the figure too', NEW_TYPES.every((x) => nightConfig(5).types.includes(x)));
+  check('nights 4 / 5: at least two of the new kinds', nightConfig(4).newKinds.count === 2 && nightConfig(5).newKinds.count === 2 && nightConfig(5).newKinds.types.includes('intruder'));
+  for (const n of [4, 5]) {
+    for (let seed = 1; seed <= 20; seed++) {
+      const night = makeNight(seed * 7 + n, nightConfig(n));
+      const view = createRng(seed + 90);
+      let count = 0;
+      while (night.state === 'playing' && !night.unknown) {
+        for (const ev of night.update(0.25, view.pick(roomList))) {
+          if (ev.type !== 'spawn') continue;
+          const type = anomalies.find((a) => a.id === ev.id).effect.type;
+          if (NEW_TYPES.includes(type)) {
+            count++;
+            seen[n].add(type);
+          }
+        }
+        fixAll(night);
+        if (night.threat) night.report('corridor', SHADOW);
+      }
+      if (count < 2) short.push(`night ${n} seed ${seed}: ${count}`);
+    }
+  }
+  check('night 4: swap, upside and prints do appear, the figure never (20 seeds)', [...seen[4]].sort().join() === 'prints,swap,upside', [...seen[4]].join());
+  check('night 5: the figure appears too (20 seeds)', seen[5].has('intruder'), [...seen[5]].join());
+  check('nights 4 / 5: two or more of the new kinds every night (20 seeds each)', short.length === 0, short.slice(0, 5).join(' | '));
+  // a kind not shown tonight comes first, then one never shown
+  const eng = new AnomalyEngine({ rooms, anomalies, config: { ...nightConfig(5), scripted: [], newTheory: 0, spawnMin: 1, spawnMax: 1, maxActive: 99 }, seed: 5 });
+  const firsts = [];
+  for (let t = 0.25; t < 30 && firsts.length < 2; t += 0.25) for (const ev of eng.update(t, 'corridor')) if (ev.type === 'spawn') firsts.push(anomalies.find((a) => a.id === ev.id).effect.type);
+  check('the first two of the new kinds are of two different kinds', firsts.length === 2 && firsts.every((x) => NEW_TYPES.includes(x)) && firsts[0] !== firsts[1], firsts.join());
+}
+{
+  // what it was, both languages, as in the memo; the kind words for "Missed"
+  const lines = {
+    swap: ['Two exhibits had changed places.', '2つの展示が入れかわっていました'],
+    upside: ['It was hanging upside down.', 'さかさまに吊られていました'],
+    prints: ['There were footprints on the floor.', '床に足あとが残っていました'],
+    intruder: ['Someone was standing there.', 'だれかが立っていました'],
+  };
+  check('explain lines of the new kinds as in the memo', Object.entries(lines).every(([k, [e, j]]) => dict.en[`explain.${k}`] === e && dict.ja[`explain.${k}`] === j));
+  check('kind words of the new kinds in both languages', NEW_TYPES.every((k) => `type.${k}` in dict.en && `type.${k}` in dict.ja));
+  // the security log of night 4: four lines before the first, the end as it was
+  const add = {
+    en: ['check the plaque matches what stands over it', 'the hanging ones. check which way is up', 'look at the floor too', 'if someone is standing in a room report that too. it may be me. report it anyway', 'cant sleep in the day anymore'],
+    ja: ['札と、その上に立っているやつが合っているか見ろ', '吊ってあるやつは、どっちが上かも見ろ', '床も見ろ', '部屋にだれか立っていたら、それも報告しろ。おれかもしれない。それでも報告しろ', '昼も、もう眠れない'],
+  };
+  for (const lang of ['en', 'ja']) {
+    const ls = logFor(4)[lang].split('\n');
+    check(`log 4 (${lang}): the four new lines first, then the page as it was`, ls.slice(0, 5).join('|') === add[lang].join('|') && ls[ls.length - 1] === { en: 'will i', ja: 'おれも' }[lang] && ls.length === 10, ls.slice(0, 5).join('|'));
+  }
+  check('log 5 still blank', logFor(5).blank === true && logFor(5).en === '');
 }
 
 // ---------- ending closure: the ending's name, the duty record, the true ending ----------
@@ -2499,7 +2787,8 @@ const pcRailText = () => {
   for (const lang of ['en', 'ja']) {
     setLang(lang);
     for (const room of rooms.filter((r) => !r.corridor)) {
-      const mine = anomalies.filter((a) => a.room === room.id && a.exhibit);
+      // the kinds of memo 22 (swap, upside, footprints, figure) came later: not part of the print
+      const mine = anomalies.filter((a) => a.room === room.id && a.exhibit && !NEW_TYPES.includes(a.effect.type));
       const states = [[], ...mine.map((a) => [a]), mine.filter((a) => a.effect.type === 'duplicate')];
       const extra = guard.filter((g) => g.room === room.id).map((g) => g.ex);
       for (const defs of states) for (const ex of [[], extra]) s += sceneHtml(viewState(room, defs, [], ex).items);

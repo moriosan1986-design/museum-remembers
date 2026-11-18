@@ -3,7 +3,8 @@
 //
 // Rules
 //  - never spawns in the room the player is looking at
-//  - never two anomalies on the same exhibit, never two of the same id
+//  - never two anomalies on the same exhibit, never two of the same id (a swap holds both of its models,
+//    footprints the exhibit they come from; footprints / a figure never with a model that moved or was added)
 //  - at most config.maxActive at once (every stage counts)
 //  - interval spawnMin..spawnMax seconds from the previous spawn, seeded random
 //  - only the kinds (effect types) listed in config.types for this night
@@ -12,6 +13,8 @@
 //    fewer than config.newTheory of them, the next anomaly is one of them (if one can be placed)
 //  - within the kind picked (theory / plain): never shown in any night (seen / seenPlain) first, then not
 //    shown this night, then any
+//  - config.newKinds { count, types }: after the new theory ones, while this night has shown fewer than count
+//    anomalies of these kinds, the next one is of these kinds (a kind not shown tonight first, then never shown)
 //
 // Stages (seconds are night settings, data/nights.js)
 //  'anomaly'  : the exhibit looks different. Reporting the exhibit fixes it.
@@ -26,6 +29,7 @@
 //  Only one exhibit can be in the corridor (corridor or door) at a time; the next one waits as absent.
 
 import { createRng } from './rng.js';
+import { occupies, reportedBy, clash } from '../data/anomalies.js';
 
 export const SHADOW = '@shadow'; // exhibit id used to report the figure in the corridor
 
@@ -69,15 +73,20 @@ export class AnomalyEngine {
     return e ? e.stage : null;
   }
 
+  // A swap keeps both of its models busy, footprints the exhibit they come from (data/anomalies.js occupies)
   exhibitBusy(roomId, exhibitId) {
-    return this.active.some((a) => a.def.room === roomId && a.def.exhibit === exhibitId);
+    return this.active.some((a) => a.def.room === roomId && occupies(a.def).includes(exhibitId));
+  }
+
+  // No other anomaly on its exhibits, no footprints / figure next to a model that moved or was added (clash)
+  fits(def) {
+    return !this.active.some((a) => clash(a.def, def));
   }
 
   canPlace(def, viewedRoom) {
     if (def.room === viewedRoom) return false;
     if (this.isActive(def.id)) return false;
-    if (def.exhibit !== null && this.exhibitBusy(def.room, def.exhibit)) return false;
-    return true;
+    return this.fits(def);
   }
 
   stalks(def) {
@@ -119,7 +128,7 @@ export class AnomalyEngine {
   force(id, t) {
     const def = this.defs.find((d) => d.id === id);
     if (!def || this.isActive(id)) return null;
-    if (def.exhibit !== null && this.exhibitBusy(def.room, def.exhibit)) return null;
+    if (!this.fits(def)) return null;
     return this.add(def, t);
   }
 
@@ -143,12 +152,35 @@ export class AnomalyEngine {
     return !types || types.includes(def.effect.type);
   }
 
+  // Anomalies of the newest kinds (config.newKinds.types) shown this night
+  newKindCount() {
+    const nk = this.config.newKinds;
+    if (!nk) return 0;
+    return this.defs.filter((d) => this.used.has(d.id) && nk.types.includes(d.effect.type)).length;
+  }
+
+  // While this night has shown fewer than config.newKinds.count anomalies of the newest kinds, one of them:
+  // a kind not shown yet this night first, then one never shown in any night. null if none can be placed.
+  pickNewKind(open) {
+    const nk = this.config.newKinds;
+    if (!nk || this.newKindCount() >= nk.count) return null;
+    const fresh = open.filter((d) => nk.types.includes(d.effect.type) && !this.used.has(d.id));
+    if (!fresh.length) return null;
+    const usedTypes = new Set(this.defs.filter((d) => this.used.has(d.id)).map((d) => d.effect.type));
+    const otherKind = fresh.filter((d) => !usedTypes.has(d.effect.type));
+    const pool = otherKind.length ? otherKind : fresh;
+    const never = pool.filter((d) => this.isNew(d));
+    return this.rng.pick(never.length ? never : pool);
+  }
+
   choose(viewedRoom) {
     const open = this.defs.filter((d) => this.allowed(d) && this.canPlace(d, viewedRoom));
     if (!open.length) return null;
     const wantTheory = this.rng.next() < this.config.theoryRatio;
     const unseen = open.filter((d) => this.isNewTheory(d) && !this.used.has(d.id));
     if (unseen.length && this.newTheoryCount() < (this.config.newTheory || 0)) return this.rng.pick(unseen);
+    const newKind = this.pickNewKind(open);
+    if (newKind) return newKind;
     let pool = open.filter((d) => (d.kind === 'theory') === wantTheory);
     if (!pool.length) pool = open;
     const fresh = pool.filter((d) => !this.used.has(d.id));
@@ -256,7 +288,7 @@ export class AnomalyEngine {
     if (exhibitId === SHADOW) {
       if (roomId === this.corridorId) idx = this.active.findIndex((a) => THREAT.includes(a.stage));
     } else {
-      if (exhibitId !== null) idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === exhibitId && a.stage === 'anomaly');
+      if (exhibitId !== null) idx = this.active.findIndex((a) => a.def.room === roomId && reportedBy(a.def, exhibitId) && a.stage === 'anomaly');
       if (idx < 0) idx = this.active.findIndex((a) => a.def.room === roomId && a.def.exhibit === null && a.stage === 'anomaly');
     }
     if (idx < 0) return null;
