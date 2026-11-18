@@ -17,6 +17,9 @@
 //              The leader line of its plaque ends at the drawn pedestal. Default 0.06.
 //   head     : (art only) transparent part above the model, 0-1 of the picture height (clickable area
 //              starts below it; for hung models: below the rods). Default 0.06.
+//   plinth   : (art only) [x0, x1, y0, y1] where the pedestal is drawn in its picture of now, 0-1 of the (square)
+//              picture: left, right, top, bottom. When the exhibit steps down from it (absent), the empty plinth
+//              picture (art-manifest PLINTH_SRC) is stretched over this box. Without it: a plain CSS stand.
 //   hang     : true -> hung from the ceiling (no pedestal)
 //   kind     : 'model' (restoration model) or 'skeleton'
 //   cart     : (art only) true -> the picture stands on a cart, not a pedestal. When it steps down from it
@@ -33,9 +36,9 @@ export const rooms = [
     nameKey: 'room.triassic',
     theme: { wall: '#1d2a2c', floor: '#141c1d', accent: '#3d4f47' },
     exhibits: [
-      { id: 'coelophysis', nameKey: 'ex.coelophysis', x: 23, y: 92.5, w: 34, foot: 0.23, head: 0.22, look: { now: 'coelophysis', old: null }, kind: 'model' },
-      { id: 'plateosaurus', nameKey: 'ex.plateosaurus', x: 53, y: 76, w: 54, foot: 0.23, head: 0.22, look: { now: 'plateosaurus', old: 'plateosaurus-sprawl' }, kind: 'model' },
-      { id: 'eoraptor', nameKey: 'ex.eoraptor', x: 78, y: 91.5, w: 30, foot: 0.23, head: 0.23, look: { now: 'eoraptor', old: null }, kind: 'model' },
+      { id: 'coelophysis', nameKey: 'ex.coelophysis', x: 23, y: 92.5, w: 34, foot: 0.23, head: 0.22, plinth: [0.295, 0.836, 0.69, 0.776], look: { now: 'coelophysis', old: null }, kind: 'model' },
+      { id: 'plateosaurus', nameKey: 'ex.plateosaurus', x: 53, y: 76, w: 54, foot: 0.23, head: 0.22, plinth: [0.295, 0.835, 0.688, 0.774], look: { now: 'plateosaurus', old: 'plateosaurus-sprawl' }, kind: 'model' },
+      { id: 'eoraptor', nameKey: 'ex.eoraptor', x: 78, y: 91.5, w: 30, foot: 0.23, head: 0.23, plinth: [0.294, 0.896, 0.671, 0.767], look: { now: 'eoraptor', old: null }, kind: 'model' },
     ],
   },
   {
@@ -43,10 +46,10 @@ export const rooms = [
     nameKey: 'room.jurassic',
     theme: { wall: '#1a2630', floor: '#12191f', accent: '#34485a' },
     exhibits: [
-      { id: 'apatosaurus', nameKey: 'ex.apatosaurus', x: 26, y: 74, w: 44, foot: 0.29, head: 0.28, look: { now: 'apatosaurus', old: 'apatosaurus-skull' }, kind: 'model' },
-      { id: 'diplodocus', nameKey: 'ex.diplodocus', x: 40, y: 92.5, w: 46, foot: 0.29, head: 0.29, look: { now: 'diplodocus', old: 'diplodocus-sprawl' }, kind: 'model' },
-      { id: 'brachiosaurus', nameKey: 'ex.brachiosaurus', x: 66, y: 74, w: 52, foot: 0.19, head: 0.18, look: { now: 'brachiosaurus', old: 'brachiosaurus-swamp' }, kind: 'model' },
-      { id: 'stegosaurus', nameKey: 'ex.stegosaurus', x: 82, y: 92.5, w: 32, foot: 0.2, head: 0.19, look: { now: 'stegosaurus', old: 'stegosaurus-flat' }, kind: 'model' },
+      { id: 'apatosaurus', nameKey: 'ex.apatosaurus', x: 26, y: 74, w: 44, foot: 0.29, head: 0.28, plinth: [0.287, 0.778, 0.636, 0.716], look: { now: 'apatosaurus', old: 'apatosaurus-skull' }, kind: 'model' },
+      { id: 'diplodocus', nameKey: 'ex.diplodocus', x: 40, y: 92.5, w: 46, foot: 0.29, head: 0.29, plinth: [0.29, 0.779, 0.634, 0.713], look: { now: 'diplodocus', old: 'diplodocus-sprawl' }, kind: 'model' },
+      { id: 'brachiosaurus', nameKey: 'ex.brachiosaurus', x: 66, y: 74, w: 52, foot: 0.19, head: 0.18, plinth: [0.296, 0.798, 0.735, 0.816], look: { now: 'brachiosaurus', old: 'brachiosaurus-swamp' }, kind: 'model' },
+      { id: 'stegosaurus', nameKey: 'ex.stegosaurus', x: 82, y: 92.5, w: 32, foot: 0.2, head: 0.19, plinth: [0.294, 0.842, 0.716, 0.805], look: { now: 'stegosaurus', old: 'stegosaurus-flat' }, kind: 'model' },
     ],
   },
   {
@@ -54,11 +57,11 @@ export const rooms = [
     nameKey: 'room.cretaceous',
     theme: { wall: '#28231f', floor: '#1a1714', accent: '#4e4234' },
     exhibits: [
-      { id: 'trex', nameKey: 'ex.trex', x: 22, y: 91.5, w: 42, foot: 0.24, head: 0.23, look: { now: 'trex', old: 'trex-upright' }, kind: 'model' },
-      { id: 'iguanodon', nameKey: 'ex.iguanodon', x: 42, y: 75, w: 36, foot: 0.25, head: 0.24, look: { now: 'iguanodon', old: 'iguanodon-horn', old2: 'iguanodon-kangaroo' }, kind: 'model' },
-      { id: 'velociraptor', nameKey: 'ex.velociraptor', x: 55, y: 92.5, w: 24, foot: 0.24, head: 0.23, look: { now: 'velociraptor', old: 'velociraptor-scaly' }, kind: 'model' },
-      { id: 'spinosaurus', nameKey: 'ex.spinosaurus', x: 72, y: 74, w: 52, foot: 0.25, head: 0.25, look: { now: 'spinosaurus', old: 'spinosaurus-upright' }, kind: 'model' },
-      { id: 'oviraptor', nameKey: 'ex.oviraptor', x: 84, y: 92.5, w: 24, foot: 0.18, head: 0.17, look: { now: 'oviraptor', old: 'oviraptor-thief' }, kind: 'model' },
+      { id: 'trex', nameKey: 'ex.trex', x: 22, y: 91.5, w: 42, foot: 0.24, head: 0.23, plinth: [0.254, 0.8, 0.693, 0.762], look: { now: 'trex', old: 'trex-upright' }, kind: 'model' },
+      { id: 'iguanodon', nameKey: 'ex.iguanodon', x: 42, y: 75, w: 36, foot: 0.25, head: 0.24, plinth: [0.267, 0.812, 0.686, 0.754], look: { now: 'iguanodon', old: 'iguanodon-horn', old2: 'iguanodon-kangaroo' }, kind: 'model' },
+      { id: 'velociraptor', nameKey: 'ex.velociraptor', x: 55, y: 92.5, w: 24, foot: 0.24, head: 0.23, plinth: [0.267, 0.814, 0.695, 0.764], look: { now: 'velociraptor', old: 'velociraptor-scaly' }, kind: 'model' },
+      { id: 'spinosaurus', nameKey: 'ex.spinosaurus', x: 72, y: 74, w: 52, foot: 0.25, head: 0.25, plinth: [0.262, 0.786, 0.687, 0.752], look: { now: 'spinosaurus', old: 'spinosaurus-upright' }, kind: 'model' },
+      { id: 'oviraptor', nameKey: 'ex.oviraptor', x: 84, y: 92.5, w: 24, foot: 0.18, head: 0.17, plinth: [0.22, 0.952, 0.677, 0.824], look: { now: 'oviraptor', old: 'oviraptor-thief' }, kind: 'model' },
     ],
   },
   {

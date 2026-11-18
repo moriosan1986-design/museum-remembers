@@ -1584,9 +1584,51 @@ const roomOf = (id) => rooms.find((r) => r.id === id);
   check('art exhibit: no game pedestal normally', !hasPed(html('iguanodon')) && !hasPed(exhibitHtml(base(exOf('elasmosaurus')))));
   check('art exhibit showing the old silhouette: game pedestal under it', art.old.includes('trex') || (hasPed(html('trex')) && html('trex').includes('<svg')));
   run(night, AT.absent + 5, 'triassic');
-  check('art exhibit that left: game pedestal + plaque stay, figure hidden', night.engine.stageOf('trex-upright') === 'absent' && hasPed(html('trex')) && sceneHtml(view()).includes('class="rail-plaque" data-ex="trex"') && html('trex').includes('figure gone'));
-  check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('skeleton')), { now: [], old: [], unknown: false, rooms: [] })) && !hasPed(exhibitHtml(base(exOf('pteranodon')), { now: [], old: [], unknown: false, rooms: [] })));
   const vanish = anomalies.find((a) => a.effect.type === 'vanish' && art.now.includes(a.exhibit));
+  const hasPlinth = (h) => h.includes('class="plinth"') && h.includes('src="assets/exhibits/plinth_empty.webp"');
+  check('art exhibit that left: empty plinth picture + plaque stay, figure hidden', night.engine.stageOf('trex-upright') === 'absent' && hasPlinth(html('trex')) && !hasPed(html('trex')) && sceneHtml(view()).includes('class="rail-plaque" data-ex="trex"') && html('trex').includes('figure gone'));
+  {
+    // the empty plinth picture (memo 27): where each picture has its pedestal drawn
+    const PLINTH_IDS = ['coelophysis', 'plateosaurus', 'eoraptor', 'apatosaurus', 'diplodocus', 'brachiosaurus', 'stegosaurus', 'trex', 'iguanodon', 'velociraptor', 'spinosaurus', 'oviraptor'];
+    const badBox = PLINTH_IDS.filter((id) => {
+      const p = exOf(id) && exOf(id).plinth;
+      return !Array.isArray(p) || p.length !== 4 || !p.every((v) => typeof v === 'number' && v >= 0 && v <= 1) || !(p[0] < p[1]) || !(p[2] < p[3]);
+    });
+    check('plinth: the 12 floor models have [x0, x1, y0, y1] in 0-1, x0 < x1, y0 < y1', badBox.length === 0, badBox.join(', '));
+    const offFoot = PLINTH_IDS.filter((id) => exOf(id).plinth && Math.abs(exOf(id).plinth[3] - (1 - exOf(id).foot)) > 0.03);
+    check('plinth: its bottom (y1) is the drawn pedestal bottom (1 - foot, within 0.03)', offFoot.length === 0, offFoot.join(', '));
+    check('plinth: only on floor models with a picture (not hung, not on a cart)', allExhibits.filter((e) => e.plinth).every((e) => !e.hang && !e.cart && art.now.includes(e.id)));
+    check('plinth: the art list has the plinth picture', art.plinth === true);
+    // every one of them, when it left: the plinth picture, no plain stand; its box clickable
+    const wrongAbsent = [];
+    for (const id of PLINTH_IDS) {
+      const ex = exOf(id);
+      const room = rooms.find((r) => r.exhibits.includes(ex));
+      const it = viewState(room, [], [id]).items.find((i) => i.ex.id === id);
+      const h = exhibitHtml(it);
+      const l = exhibitLayout(it);
+      const W = (ex.w / 100) * FEED.w;
+      const ok = hasPlinth(h) && !hasPed(h) && h.includes('class="plinth-hit"') && l.plinth && Math.abs(l.plinth.x1 - l.plinth.x0 - W * (ex.plinth[1] - ex.plinth[0])) < 1e-6 && Math.abs(l.plinth.y1 - (l.figure.y0 + W * ex.plinth[3])) < 1e-6;
+      if (!ok) wrongAbsent.push(id);
+    }
+    check('plinth: each of the 12 that left shows the plinth picture over its box', wrongAbsent.length === 0, wrongAbsent.join(', '));
+    // vanish: gone pedestal and all; hung model / cart: not either; in place: none
+    if (vanish) check(`plinth: not on a vanish (${vanish.id})`, !hasPlinth(exhibitHtml(viewState(roomOf(vanish.room), [vanish]).items.find((i) => i.ex.id === vanish.exhibit))));
+    check('plinth: not on a hung model that came down', !exhibitHtml(viewState(roomOf('seasky'), [], ['mosasaurus']).items.find((i) => i.ex.id === 'mosasaurus')).includes('plinth_empty.webp'));
+    check('plinth: not on a cart exhibit that left', !exhibitHtml(viewState(roomOf('preplab'), [], ['triceratops-skull']).items.find((i) => i.ex.id === 'triceratops-skull')).includes('plinth_empty.webp'));
+    check('plinth: not while the exhibit is on it', !sceneHtml(viewState(cre, []).items).includes('plinth_empty.webp'));
+    // an art list without plinth (tests) -> the plain stand as before
+    const noPlinth = { ...art, plinth: false };
+    const trexGone = view().find((i) => i.ex.id === 'trex');
+    check('plinth: art list without it -> the plain stand (.pedestal)', hasPed(exhibitHtml(trexGone, noPlinth)) && !exhibitHtml(trexGone, noPlinth).includes('plinth_empty.webp') && !exhibitLayout(trexGone, noPlinth).plinth);
+    const { plinth: _p, ...trexNoBox } = exOf('trex');
+    check('plinth: exhibit without a plinth box -> the plain stand', hasPed(exhibitHtml({ ...trexGone, ex: trexNoBox })));
+    // its camera look: same filters as the picture (dim + spotlit copy, --shade), inside the figure (scanlines over it)
+    const cssP = readFileSync(join(ROOT, 'style.css'), 'utf8');
+    check('plinth: camera look like the picture (--art-dim / --art-lit x --shade, spotlight mask)', /\.figure \.plinth-lit \.art \{[^}]*--art-lit\) \* var\(--shade/.test(cssP) && /\.figure \.plinth-lit \{[^}]*mask-image: radial-gradient\(ellipse var\(--spot-size\) at var\(--spot-at\)/.test(cssP) && /<div class="figure[^"]*">[\s\S]*class="plinth"/.test(html('trex')));
+    check('plinth: its box takes clicks, visible while the figure is gone', /\.exhibit\.art-ex \.plinth-hit \{ pointer-events: auto; \}/.test(cssP) && /\.figure \.plinth \{[^}]*visibility: visible/.test(cssP));
+  }
+  check('silhouette exhibit keeps its pedestal; hung ones have none', hasPed(exhibitHtml(base(exOf('skeleton')), { now: [], old: [], unknown: false, rooms: [] })) && !hasPed(exhibitHtml(base(exOf('pteranodon')), { now: [], old: [], unknown: false, rooms: [] })));
   if (vanish) check(`vanish (${vanish.id}) is not "left its pedestal": no game pedestal`, !hasPed(exhibitHtml(viewState(roomOf(vanish.room), [vanish]).items.find((i) => i.ex.id === vanish.exhibit))));
 
   // hung model: came down -> cut wires stay; vanished -> nothing; floor exhibits never have them
@@ -1688,6 +1730,33 @@ section('layout');
       check(`${room.id}: the back row is darker`, back.every((b) => front.every((f) => depthShade(b) < depthShade(f))));
     }
   }
+  {
+    // the empty plinth picture covers no more of the other exhibits' clickable areas (those drawn in front of it
+    // are over it anyway; those behind it lose what it covers) than the plain stand did (memo 27)
+    const area = (a, b) => Math.max(0, Math.min(a.x1, b.x1) - Math.max(a.x0, b.x0)) * Math.max(0, Math.min(a.y1, b.y1) - Math.max(a.y0, b.y0));
+    const worse = [];
+    for (const room of rooms.filter((r) => !r.corridor)) {
+      for (const ex of room.exhibits.filter((e) => e.plinth)) {
+        const items = viewState(room, [], [ex.id]).items;
+        const it = items.find((i) => i.ex.id === ex.id);
+        const l = exhibitLayout(it);
+        if (!l.plinth) continue;
+        const W = (ex.w / 100) * FEED.w;
+        const bottom = (ex.y / 100) * FEED.h;
+        // the plain stand: 54 % wide, 7 % of the width high, its left edge at 28 % (centred + 10 % margin)
+        const stand = { x0: l.figure.x0 + W * 0.28, x1: l.figure.x0 + W * 0.82, y0: bottom - W * 0.07, y1: bottom };
+        for (const o of items.filter((i) => i !== it)) {
+          const ol = exhibitLayout(o);
+          if (ol.z < l.z) {
+            const now = area(l.plinth, ol.hit);
+            const before = area(stand, ol.hit);
+            if (now > before + 0.02 * (l.plinth.x1 - l.plinth.x0) * (l.plinth.y1 - l.plinth.y0)) worse.push(`${ex.id} over ${o.ex.id}: ${Math.round(now)} vs ${Math.round(before)} px²`);
+          }
+        }
+      }
+    }
+    check('empty plinth: covers no more of the exhibits behind it than the plain stand did', worse.length === 0, worse.slice(0, 6).join(' | '));
+  }
   check('nothing leaves the feed (also shifted / doubled / flipped / absent)', out.length === 0, out.slice(0, 6).join(' | '));
   check('every exhibit keeps enough clickable area', covered.length === 0, covered.slice(0, 6).join(' | '));
   check('plaques do not overlap', plaqueHits.length === 0, plaqueHits.join(' | '));
@@ -1756,13 +1825,14 @@ section('plaque rail');
           if (rail.length !== onRail.length) bad.count.push(`${tag}: ${rail.length} plaques for ${onRail.length}`);
           for (const p of rail) {
             for (const { it, l } of lays) if (meets(p, l.body)) bad.body.push(`${tag}: plaque of ${label(p)} on ${it.ex.id}${it.copy ? ' copy' : ''}`);
+            for (const { it, l } of lays) if (l.plinth && meets(p, l.plinth)) bad.body.push(`${tag}: plaque of ${label(p)} on the empty plinth of ${it.ex.id}`);
             if (p.x0 < 0 || p.x1 > FEED.w || p.y0 < RAIL_TOP || p.y1 > FEED.h) bad.frame.push(`${tag}: ${label(p)}`);
           }
           const byX = [...rail].sort((a, b) => a.x0 - b.x0);
           for (let i = 1; i < byX.length; i++) if (byX[i].x0 < byX[i - 1].x1 + gap - 1e-6) bad.apart.push(`${tag}: ${label(byX[i - 1])} / ${label(byX[i])}`);
           // same order as the exhibits stand, left to right
           for (let i = 1; i < byX.length; i++) if (byX[i].anchor.x < byX[i - 1].anchor.x - 1e-6) bad.order.push(`${tag}: ${label(byX[i - 1])} before ${label(byX[i])}`);
-          for (const { it, l } of lays) if (it.ex.kind !== 'plaque' && l.body.y1 > RAIL_TOP) bad.above.push(`${tag}: ${it.ex.id}`);
+          for (const { it, l } of lays) if (it.ex.kind !== 'plaque' && (l.body.y1 > RAIL_TOP || (l.plinth && l.plinth.y1 > RAIL_TOP))) bad.above.push(`${tag}: ${it.ex.id}`);
           // the wall plaque: on no exhibit and no leader line
           for (const { it, l } of lays.filter((x) => x.it.ex.kind === 'plaque')) {
             for (const o of lays) if (o.it !== it && meets(l.plaque, o.l.body)) bad.wall.push(`${tag}: on ${o.it.ex.id}`);
@@ -2916,13 +2986,14 @@ const pcRailText = () => {
     for (const room of rooms.filter((r) => !r.corridor)) {
       // the kinds of memo 22 (swap, upside, footprints, figure) came later: not part of the print
       // nor the two theories of memo 23 (ovi-old, skull-bison). The skull that left its cart is drawn as before memo 23
-      // (with a pedestal; since then it takes the cart with it, see 'skull-bison: off its cart')
+      // (with a pedestal; since then it takes the cart with it, see 'skull-bison: off its cart').
       const later = ['ovi-old', 'skull-bison'];
       const mine = anomalies.filter((a) => a.room === room.id && a.exhibit && !NEW_TYPES.includes(a.effect.type) && !later.includes(a.id));
       const states = [[], ...mine.map((a) => [a]), mine.filter((a) => a.effect.type === 'duplicate')];
       const extra = guard.filter((g) => g.room === room.id).map((g) => g.ex);
       for (const defs of states) for (const ex of [[], extra]) s += sceneHtml(viewState(room, defs, [], ex).items);
-      const asBefore = { ...room, exhibits: room.exhibits.map(({ cart, ...e }) => e) };
+      // nor the empty plinth picture of memo 27 (drawn with the plain stand, as before; the rail is the same)
+      const asBefore = { ...room, exhibits: room.exhibits.map(({ cart, plinth, ...e }) => e) };
       for (const e of room.exhibits) s += sceneHtml(viewState(asBefore, [], [e.id]).items);
     }
   }
