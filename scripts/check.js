@@ -3498,14 +3498,14 @@ const btnW = (n) => {
 // width of a line: buttons, labels (row-label: at least 90 px, .wide: no minimum) and text, with the gaps between
 const lineW = (n, gap = 12) => {
   if (has(n, 'btn')) return btnW(n);
-  if (has(n, 'row-label')) return Math.max(has(n, 'wide') ? 0 : 90, est(textOf(n), 22));
+  if (has(n, 'row-label')) return Math.max(has(n, 'wide') ? 0 : 90, est(textOf(n), TOUCH.title.text));
   if (has(n, 'title-pair')) return elems(n).reduce((a, k) => a + lineW(k), 0) + TOUCH.title.pairGap * (elems(n).length - 1);
   if (has(n, 'title-row') || has(n, 'endings')) {
     const ks = elems(n);
     return ks.reduce((a, k) => a + lineW(k) + (has(k, 'progress') && !has(k, 'endings') ? 12 : 0), 0) + gap * (ks.length - 1);
   }
-  if (has(n, 'mark')) return est(textOf(n), 22);
-  return est(textOf(n), 22);
+  if (has(n, 'mark')) return est(textOf(n), TOUCH.title.text);
+  return est(textOf(n), TOUCH.title.text);
 };
 // lines a text takes in a box this wide (each \n line at least one)
 const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.max(1, Math.ceil(est(l, size) / w)), 0);
@@ -3566,7 +3566,12 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
   check(`touch title: fits in ${H} px, en + ja, before / after the sound, later nights (no scrolling)`, bad.tall.length === 0, bad.tall.join(' | '));
   check('touch title: Start (nights beside it) over sound + volume / language + scares / how to play + archive', bad.shape.length === 0, bad.shape.slice(0, 3).join(' | '));
   check('touch title: each line fits across the screen (estimated)', bad.wide.length === 0, bad.wide.slice(0, 4).join(' | '));
-  // the worst case, written out: 16 + 72 + 28 + 96 + 3 x 84 + 28 + 24 + 20 + 16, with 9 gaps of 12
+  // the worst case, written out: 16 + 72 + 32 + 96 + 3 x 84 + 32 + 28 + 24 + 16, with 8 gaps of 12 (memo 32)
+  check(
+    'touch CSS: title text as laid out (memo 32: 26 px)',
+    num15('html.touch .title-tag, html.touch .title-prompt, html.touch .row-label, html.touch .progress', 'font-size') === T.text && T.text === 26 &&
+      T.tag > T.text && T.prompt > T.text && T.marks > T.text,
+  );
   const most = T.pad * 2 + T.nameLine + T.tag + T.start + 3 * T.row + T.marks + T.notice + T.foot + 8 * T.gap;
   check('touch title: the fullest title adds up under 720 px', most <= H && H === 720 && T.name === 64, `${most}px`);
   check('touch title: buttons stay finger-sized (84 px+), Start the biggest', T.row >= TOUCH.minPress && T.start > T.row && num15('html.touch .btn.big', 'min-height') === T.start && num15('html.touch .btn', 'min-height') === T.row && num15('html.touch .btn.small', 'min-height') === T.row);

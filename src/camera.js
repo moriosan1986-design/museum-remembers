@@ -174,12 +174,15 @@ export const TOUCH = {
   //          Right (rulesW wide): the rules board; wrap: lines a rule or a control line may take at most.
   //   intro: NIGHT n, the security log page (pageY / pageX: padding + border), the head, the text, Begin.
   //   lastLog: R's last entry in the ending, wider than elsewhere so it fits.
-  title: { pad: 16, gap: 12, name: 64, nameLine: 72, tag: 28, prompt: 28, start: 96, row: 84, marks: 28, notice: 24, foot: 20, pairGap: 40 },
+  //          text: size of the tagline, the prompt, the setting labels and the endings seen (memo 32: 22 -> 26 px).
+  title: { pad: 16, gap: 12, name: 64, nameLine: 72, tag: 32, prompt: 32, start: 96, row: 84, marks: 32, notice: 28, foot: 24, pairGap: 40, text: 26 },
   pause: { pad: 24, gap: 12, colGap: 48, h2: 52, row: 84, seed: 20, rulesW: 640, wrap: 2,
-    board: { padY: 12, padX: 22, border: 1, title: 30, titleBelow: 16, ruleFont: 22, rule: 32, indent: 1.6, listBelow: 8, controlsAbove: 7, controlFont: 18, control: 26 } },
+    board: { padY: 12, padX: 22, border: 1, title: 30, titleBelow: 16, ruleFont: 26, rule: 32, indent: 1.6, listBelow: 8, controlsAbove: 7, controlFont: 22, control: 26 } },
   //   intro: pageW 1000 / line 30 since night 4's log got four more lines (it still fits without scrolling);
   //   line 28 and lastLog line 26 since the English was rewritten as plainer, longer sentences (memo 25).
-  intro: { pad: 24, gap: 18, night: 52, pageW: 1000, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 28, begin: 84 },
+  //   memo 32 (bigger text on phones): pageW 1180, font 24 / line 30 (26 px makes night 4 taller than 720 px);
+  //   lastLog 1180 wide, font 23 / line 26 (24 px and up reach the "Tap to continue" hint). The pause rules 26 px.
+  intro: { pad: 24, gap: 18, night: 52, pageW: 1180, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 24, line: 30, begin: 84 },
   lastLog: { w: 1180, padY: 36, padX: 80, head: 34, font: 23, line: 26 },
   //   result: dawn with new archive cards (memo 31), two columns like the pause. Left (sideW wide, never scrolls):
   //           "6:00 AM" (h2 line), "You made it through Night n" (sub), the three stats one per line (stat), the
