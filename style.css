@@ -856,6 +856,21 @@ html.touch .log-head { font-size: 16px; line-height: 20px; }
 html.touch .log-text { font-size: 22px; line-height: 28px; }
 html.touch .result-wrap p, html.touch .stats { font-size: 24px; }
 html.touch .result-wrap.with-cards .stats { font-size: 22px; }
+/* dawn with new cards (TOUCH.result, memo 31): two columns. The left one (heading, stats, buttons) fits in 720 px and
+   never scrolls; on the right only the card scrolls, ◀ ▶ and the page number stay under it. The frame does not scroll. */
+html.touch .result-wrap.with-cards { overflow: hidden; padding-top: 24px; padding-bottom: 24px; padding-left: 32px; padding-right: 32px; }
+html.touch .result-cols { display: flex; gap: 40px; align-items: stretch; align-self: stretch; flex: 1; min-height: 0; }
+html.touch .result-side { width: 440px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+html.touch .result-side h2 { line-height: 52px; }
+html.touch .result-side p { line-height: 30px; }
+html.touch .result-side .stats { display: block; margin: 0; line-height: 30px; }
+html.touch .result-side .result-btns { flex-direction: column; align-items: stretch; gap: 12px; }
+html.touch .result-cards { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
+html.touch .result-cards .cards-title { flex: none; margin-top: 0; text-align: center; }
+html.touch .result-cards .card-pager { width: 100%; flex: 0 1 auto; min-height: 0; }
+html.touch .result-cards .card { flex: 0 1 auto; min-height: 0; max-width: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
+html.touch .result-cards .card > * { flex: none; }
+html.touch .result-cards .pager-nav { flex: none; }
 html.touch .card-name { font-size: 26px; }
 html.touch .card-old { font-size: 22px; }
 html.touch .card-label { font-size: 15px; }

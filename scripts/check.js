@@ -20,7 +20,7 @@ import { setTouchText, t } from '../src/i18n.js';
 import { showsPedestal } from '../src/camera.js';
 import { viewState, formatClock, formatCountdown, DAWN_SOON, figureArt, exhibitHtml, exhibitLayout, roomBackHtml, depthShade, FEED, sceneHtml, feedScene, explainKey, railLayout, railHtml, RAIL, RAIL_TOP, pickedExhibit, PICK, archiveButtonState, shadowState, feedAction, ROOM, markLayout, marksHtml, TRAIL, FIGURE } from '../src/camera.js';
 import { art, manifestFiles, roomSrc, OLD_VARIANTS } from '../data/art-manifest.js';
-import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep, logEntries, logListHtml, logDetailHtml, logRowName, archiveHtml, archiveTabStep, ARCHIVE_TABS, renderArchive } from '../src/screens.js';
+import { cardArt, howtoHtml, HOWTO_RULES, endingParts, endingNo, dutyHtml, endingMarksHtml, archiveListHtml, lastLogHtml, renderEnding, renderTitle, renderPause, renderResult, cardHtml, ARCHIVE, archiveListH, nearestScroll, archiveStep, logEntries, logListHtml, logDetailHtml, logRowName, archiveHtml, archiveTabStep, ARCHIVE_TABS, renderArchive } from '../src/screens.js';
 import { setLang, getLang } from '../src/i18n.js';
 import { createRng } from '../src/rng.js';
 import { shadowArtHtml, peekArtHtml, threatLook } from '../src/threat-art.js';
@@ -3684,6 +3684,127 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
   setTouchText(false);
   setTouchLayout(false);
   check('touch off again: PC title and pause markup as before', fingerprint(pcScreensText()) === PC_SCREENS_PRINT);
+}
+
+// ---------- memo 31: dawn with new cards. Touch: two columns, the buttons always in view ----------
+// The result screen rendered into a stand-in element; the card pager's own content is put back in its box.
+const resultHtml = (res) => {
+  const pager = { innerHTML: '', querySelectorAll: () => [] };
+  const el = { innerHTML: '', querySelector: (s) => (s === '.card-pager' ? pager : node()), querySelectorAll: () => [] };
+  renderResult(el, res, { onNext: noop, onRetry: noop, onTitle: noop });
+  return el.innerHTML.replace('<div class="card-pager"></div>', `<div class="card-pager">${pager.innerHTML}</div>`);
+};
+const longCard = [...cards].sort((a, b) => {
+  const len = (c) => Object.values(cardText(c, 'ja')).join('').length + Object.values(cardText(c, 'en')).join('').length;
+  return len(b) - len(a);
+})[0];
+const RESULT_STATES = [
+  { name: 'night 1, no cards', r: { cleared: true, night: 1, found: 3, missed: 0, falseReports: 0, cards: [] } },
+  { name: 'night 2, one card', r: { cleared: true, night: 2, found: 4, missed: 1, falseReports: 2, cards: [cards[0]] } },
+  { name: 'night 3, three cards', r: { cleared: true, night: 3, found: 12, missed: 10, falseReports: 11, cards: [longCard, cards[1], cards[2]] } },
+  { name: 'night 4, five cards', r: { cleared: true, night: 4, found: 7, missed: 2, falseReports: 1, cards: cards.slice(3, 8) } },
+  { name: 'night 5 (last), two cards', r: { cleared: true, night: 5, found: 9, missed: 0, falseReports: 0, cards: cards.slice(8, 10), last: true } },
+  { name: 'lost on night 2', r: { cleared: false, night: 2 } },
+];
+const resultText = () => {
+  const langWas = getLang();
+  let s = '';
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const st of RESULT_STATES) s += resultHtml(st.r);
+  }
+  setLang(langWas);
+  return s;
+};
+// taken before memo 31 (the PC result screen must stay exactly as it was)
+const PC_RESULT_PRINT = 'de842a5';
+{
+  section('touch result fit');
+  setTouchText(false);
+  setTouchLayout(false);
+  const pcPrint = fingerprint(resultText());
+  check('PC (no touch): result screen markup exactly as before', pcPrint === PC_RESULT_PRINT, pcPrint);
+  const pcByState = {};
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const st of RESULT_STATES) pcByState[`${lang} ${st.name}`] = resultHtml(st.r);
+  }
+  const R = TOUCH.result;
+  const H = TOUCH.screenH;
+  const langWas = getLang();
+  setTouchText(true);
+  setTouchLayout(true);
+  const bad = { shape: [], same: [], tall: [], wide: [] };
+  for (const lang of ['en', 'ja']) {
+    setLang(lang);
+    for (const st of RESULT_STATES) {
+      const tag = `${lang} ${st.name}`;
+      const html = resultHtml(st.r);
+      const withCards = st.r.cleared && st.r.cards.length > 0;
+      // no new cards, or lost: the same screen as before (and as on PC)
+      if (!withCards) {
+        if (html !== pcByState[tag]) bad.same.push(tag);
+        continue;
+      }
+      const wrap = elems(parseHtml(html))[0];
+      const cols = elems(wrap);
+      const side = cols[0] && elems(cols[0]).find((k) => k.cls === 'result-side');
+      const right = cols[0] && elems(cols[0]).find((k) => k.cls === 'result-cards');
+      if (!(has(wrap, 'with-cards') && cols.length === 1 && cols[0].cls === 'result-cols' && side && right && elems(cols[0])[0] === side)) {
+        bad.shape.push(`${tag}: ${cols.map((k) => k.cls).join(' / ')}`);
+        continue;
+      }
+      const left = elems(side).map((k) => (k.tag === 'h2' || k.tag === 'p' ? k.tag : k.cls));
+      const btns = elems(side).find((k) => has(k, 'result-btns'));
+      const btnList = btns ? elems(btns) : [];
+      const okBtns = btnList.length === (st.r.last ? 1 : 2) && (st.r.last || has(btnList[0], 'next-btn')) && has(btnList[btnList.length - 1], 'title-btn');
+      const pager = elems(right).find((k) => k.cls === 'card-pager');
+      const inPager = pager ? elems(pager).map((k) => k.cls) : [];
+      const okRight = elems(right)[0] && has(elems(right)[0], 'cards-title') && pager && inPager[0] === 'card' && (st.r.cards.length > 1 ? inPager[1] === 'title-row pager-nav' : inPager.length === 1);
+      if (!(left.join(',') === 'h2,p,stats,title-row result-btns' && okBtns && okRight && elems(findAll(side, (k) => has(k, 'stats'))[0]).length === 3))
+        bad.shape.push(`${tag}: ${left.join(',')} | ${inPager.join(',')}`);
+      // the left column, top to bottom: it must fit in 720 px with no scrolling
+      const nBtn = btnList.length;
+      const leftH = R.pad * 2 + R.h2 + R.sub + 3 * R.stat + nBtn * R.row + (nBtn - 1) * R.btnGap + 3 * R.gap;
+      if (!(leftH <= H)) bad.tall.push(`${tag}: ${leftH}px`);
+      // and its widest line within sideW (estimated): the sub line (24 px), the stats (22 px), the buttons
+      const widest = Math.max(
+        est(t('clear.sub', { n: st.r.night }), 24),
+        ...['clear.found', 'clear.missed', 'clear.false'].map((k) => est(t(k, { n: 99 }), 22)),
+        ...btnList.map((b) => btnW(b)),
+        est(t('clear.title'), 44),
+      );
+      if (!(widest <= R.sideW)) bad.wide.push(`${tag}: ${Math.round(widest)}px`);
+    }
+  }
+  const cardsW = 1280 - 2 * R.padX - R.sideW - R.colGap;
+  check('touch result with cards: two columns, heading + stats + buttons left, the cards right', bad.shape.length === 0, bad.shape.slice(0, 3).join(' | '));
+  check('touch result without cards / lost: the same screen as before', bad.same.length === 0, bad.same.join(' | '));
+  check(`touch result: the left column (buttons too) fits in ${H} px, en + ja (no scrolling)`, bad.tall.length === 0, bad.tall.join(' | '));
+  check('touch result: the left column is wide enough for its lines (estimated)', bad.wide.length === 0, bad.wide.join(' | '));
+  check('touch result: the card column keeps room for a card (two pictures and the name)', cardsW >= 640, `${cardsW}px`);
+  check('touch result: buttons stay finger-sized (84 px+)', R.row >= TOUCH.minPress && num15('html.touch .btn', 'min-height') === R.row);
+  check(
+    'touch CSS: result columns as laid out',
+    num15('html.touch .result-wrap.with-cards', 'padding-left') === R.padX && num15('html.touch .result-wrap.with-cards', 'padding-right') === R.padX &&
+      /padding-top:\s*24px/.test(rule15('html.touch .result-wrap.with-cards')) && /padding-bottom:\s*24px/.test(rule15('html.touch .result-wrap.with-cards')) && R.pad === 24 &&
+      num15('html.touch .result-cols', 'gap') === R.colGap &&
+      num15('html.touch .result-side', 'width') === R.sideW && num15('html.touch .result-side', 'gap') === R.gap &&
+      num15('html.touch .result-side h2', 'line-height') === R.h2 && num15('html.touch .result-side p', 'line-height') === R.sub &&
+      num15('html.touch .result-side .stats', 'line-height') === R.stat && /margin:\s*0/.test(rule15('html.touch .result-side .stats')) &&
+      /flex-direction:\s*column/.test(rule15('html.touch .result-side .result-btns')) && num15('html.touch .result-side .result-btns', 'gap') === R.btnGap,
+  );
+  check(
+    'touch CSS: only the card scrolls (outer frame does not), ◀ ▶ stay under it',
+    /overflow:\s*hidden/.test(rule15('html.touch .result-wrap.with-cards')) &&
+      /overflow-y:\s*auto/.test(rule15('html.touch .result-cards .card')) && /touch-action:\s*pan-y/.test(rule15('html.touch .result-cards .card')) &&
+      /min-height:\s*0/.test(rule15('html.touch .result-cards .card')) && /min-height:\s*0/.test(rule15('html.touch .result-cards .card-pager')) &&
+      /min-height:\s*0/.test(rule15('html.touch .result-cards')) && /flex:\s*none/.test(rule15('html.touch .result-cards .pager-nav')),
+  );
+  setLang(langWas);
+  setTouchText(false);
+  setTouchLayout(false);
+  check('touch off again: PC result markup as before', fingerprint(resultText()) === PC_RESULT_PRINT);
 }
 
 // ---------- memo 24: the finale popup (3 lines + 2 buttons) and the longer ja texts fit ----------

@@ -226,19 +226,27 @@ export function renderIntro(el, n, onDone, log = null) {
 
 // result: { cleared, night, found, missed, falseReports, cards: [card], last }, handlers: { onNext, onRetry, onTitle }
 //   cards: archive cards opened this night (full text shown), last: no "Next night"
+// Touch layout with cards: two columns (heading, stats and buttons on the left, always in view; the cards on the
+// right, only the card text scrolls), TOUCH.result in src/camera.js. PC, and touch without cards: one column, as before.
 export function renderResult(el, result, handlers) {
   if (result.cleared) {
     const cards = result.cards || [];
     const stats = [t('clear.found', { n: result.found }), t('clear.missed', { n: result.missed }), t('clear.false', { n: result.falseReports })];
-    el.innerHTML =
-      `<div class="result-wrap clear${cards.length ? ' with-cards' : ''}">` +
+    const head =
       `<h2>${esc(t('clear.title'))}</h2>` +
       `<p>${esc(t('clear.sub', { n: result.night }))}</p>` +
-      `<ul class="stats">${stats.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>` +
-      (cards.length ? `<div class="side-title cards-title">${esc(t('clear.cards'))}</div><div class="card-pager"></div>` : '') +
-      `<div class="title-row">${result.last ? '' : `<button class="btn next-btn">${esc(t('clear.next'))}</button>`}<button class="btn ghost title-btn">${esc(
+      `<ul class="stats">${stats.map((s) => `<li>${esc(s)}</li>`).join('')}</ul>`;
+    const cardsHtml = cards.length ? `<div class="side-title cards-title">${esc(t('clear.cards'))}</div><div class="card-pager"></div>` : '';
+    const cols = cards.length > 0 && isTouchText();
+    const btns =
+      `<div class="title-row${cols ? ' result-btns' : ''}">${result.last ? '' : `<button class="btn next-btn">${esc(t('clear.next'))}</button>`}<button class="btn ghost title-btn">${esc(
         t('common.toTitle'),
-      )}</button></div>` +
+      )}</button></div>`;
+    el.innerHTML =
+      `<div class="result-wrap clear${cards.length ? ' with-cards' : ''}">` +
+      (cols
+        ? `<div class="result-cols"><div class="result-side">${head}${btns}</div><div class="result-cards">${cardsHtml}</div></div>`
+        : head + cardsHtml + btns) +
       `</div>`;
     cardPager(el, cards);
     const next = el.querySelector('.next-btn');
