@@ -3291,7 +3291,7 @@ check('PC (no touch): plaque rail and wall plaque exactly as before', fingerprin
   check(`touch wall plaque: ${TOUCH.wall.minH} px high or more`, bad.wallSmall.length === 0, bad.wallSmall.slice(0, 3).join(' | '));
   // 54 px is all the room under the front row (y 92.5 % = 666 px), the most a plaque can have without covering it
   const lowest = Math.max(...rooms.flatMap((r) => r.exhibits.filter((e) => e.kind !== 'plaque').map((e) => exhibitLayout({ ex: e, dx: 0, dy: 0, labelKey: e.nameKey }).body.y1)));
-  check('touch rail: plaques take all the room under the front row (54 px, 17 px text)', R.plaqueH === 54 && Math.abs(FEED.h - lowest - R.plaqueH) < 1e-6 && Math.abs(top - lowest) < 1e-6 && R.font === 17, `${lowest}`);
+  check(`touch rail: plaques take all the room under the front row (54 px, ${R.font} px text, more than the 17 px before memo 32)`, R.plaqueH === 54 && Math.abs(FEED.h - lowest - R.plaqueH) < 1e-6 && Math.abs(top - lowest) < 1e-6 && R.font > 17, `${lowest}`);
   check('touch rail: bigger than on PC', R.plaqueH > RAIL.plaqueH && R.font > 12);
   setTouchLayout(false);
   check('touch off again: the PC rail exactly as before', !isTouchLayout() && fingerprint(pcRailText()) === PC_RAIL_PRINT && railMetrics() === RAIL && railTop() === RAIL_TOP);
@@ -3311,6 +3311,18 @@ check('PC (no touch): plaque rail and wall plaque exactly as before', fingerprin
   check('touch CSS: no ◀ ▶ and no side titles', /display:\s*none/.test(rule('html.touch .side .side-title, html.touch .side .cam-step')));
   check('touch CSS: buttons a finger can press', num('html.touch .btn', 'min-height') >= TOUCH.minPress && num('html.touch .btn.small', 'min-height') >= TOUCH.minPress && num('html.touch .archive-item', 'min-height') >= TOUCH.minPress && TOUCH.minPress === 84);
   check('touch CSS: text about 22 px', num('html.touch .btn', 'font-size') >= 22 && num('html.touch .osd', 'font-size') >= 22 && num('html.touch .card-text', 'font-size') >= 22 && num('html.touch .log-text', 'font-size') >= 22 && num('html.touch .rules-list', 'font-size') >= 22);
+  // memo 32: text to read on screens that scroll is 26 px (cards, archive, ending); buttons stay 22 px
+  check(
+    'touch CSS: text to read 26 px (cards, archive, ending, popup), buttons 22 px',
+    num('html.touch .card-text', 'font-size') === 26 && num('html.touch .card-name', 'font-size') === 30 && num('html.touch .card-old', 'font-size') === 26 && num('html.touch .card-label', 'font-size') === 18 &&
+      num('html.touch .archive-item', 'font-size') === 26 && num('html.touch .archive-tag', 'font-size') === 20 &&
+      num('html.touch .archive-detail .log-text', 'font-size') === 26 && num('html.touch .archive-detail .log-page.last-log .log-text', 'font-size') === 26 &&
+      num('html.touch .log-page.last-log .log-text', 'font-size') === 26 && num('html.touch .ending-part .duty-drawer', 'font-size') >= 26 && num('html.touch .duty-row', 'font-size') >= 26 &&
+      num('html.touch .popup-q', 'font-size') === 26 &&
+      num('html.touch .btn', 'font-size') === 22 && num('html.touch .btn.small', 'font-size') === 22,
+  );
+  // the wall plaque stays 14 px: 15 px and up reach the skeleton in the Prep Lab (the check above)
+  check(`touch: rail plaques bigger than before memo 32 (17 -> ${R.font}), the wall plaque not smaller`, R.font > 17 && TOUCH.wall.font >= 14);
   check('touch CSS: long screens scroll in their own frame', /overflow-y:\s*auto/.test(rule('html.touch .title-wrap, html.touch .result-wrap, html.touch .pause-wrap, html.touch .intro-wrap.with-log')) && /touch-action:\s*pan-y/.test(rule('html.touch .howto, html.touch .archive-list, html.touch .archive-detail, html.touch .ending-wrap')));
   // the touch section: every rule under html.touch (the PC layout untouched)
   const sec = css.slice(css.indexOf('/* ---------- touch layout'));
@@ -3662,7 +3674,8 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
     "touch CSS: R's last entry as laid out",
     num15('html.touch .ending-part .log-page.last-log', 'width') === L.w && num15('html.touch .ending-part.end-log', 'max-width') >= L.w &&
       /padding:\s*16px 40px 20px/.test(rule15('html.touch .ending-part .log-page.last-log')) && L.padY === 36 && L.padX === 80 &&
-      num15('html.touch .ending-part .log-page.last-log .log-text', 'line-height') === L.line && L.head === I.head && L.font === 22,
+      num15('html.touch .ending-part .log-page.last-log .log-text', 'line-height') === L.line && L.head === I.head &&
+      num15('html.touch .ending-part .log-page.last-log .log-text', 'font-size') === L.font && L.font > 22,
   );
   // the duty record, the result (no new cards / lost) and the other parts of the ending: short, with text lines
   // taken at 1.3 x their size (line-height: normal) they stay well under 720 px. New archive cards on the result
@@ -3670,7 +3683,10 @@ const linesIn = (s, size, w) => String(s).split('\n').reduce((a, l) => a + Math.
   const dbad = [];
   for (const lang of ['en', 'ja']) {
     setLang(lang);
-    const duty = 22 + 26 + I.head + 6 * (24 * 1.3 + 14 + 1) + 22 + linesIn(t('ending.drawer', { n: cards.length - 1, total: cards.length }), 22, 900) * 22 * 1.5;
+    // memo 32: rows 28 px, the drawer line 26 px (html.touch .duty-row / .duty-drawer); 7 rows with the plaque
+    const rowF = num15('html.touch .duty-row', 'font-size');
+    const drawF = num15('html.touch .ending-part .duty-drawer', 'font-size');
+    const duty = 22 + 26 + I.head + 7 * (rowF * 1.3 + 14 + 1) + 22 + linesIn(t('ending.drawer', { n: cards.length - 1, total: cards.length }), drawF, 900) * drawF * 1.5;
     if (!(duty <= H)) dbad.push(`${lang} duty ${duty}`);
     const clear = 24 * 2 + 60 * 1.3 + 24 * 1.3 + 26 + 3 * 24 * 1.7 + 84 + 4 * 16;
     if (!(clear <= H)) dbad.push(`${lang} clear ${clear}`);
@@ -3767,10 +3783,10 @@ const PC_RESULT_PRINT = 'de842a5';
       const nBtn = btnList.length;
       const leftH = R.pad * 2 + R.h2 + R.sub + 3 * R.stat + nBtn * R.row + (nBtn - 1) * R.btnGap + 3 * R.gap;
       if (!(leftH <= H)) bad.tall.push(`${tag}: ${leftH}px`);
-      // and its widest line within sideW (estimated): the sub line (24 px), the stats (22 px), the buttons
+      // and its widest line within sideW (estimated): the sub line (R.subFont), the stats (R.statFont), the buttons
       const widest = Math.max(
-        est(t('clear.sub', { n: st.r.night }), 24),
-        ...['clear.found', 'clear.missed', 'clear.false'].map((k) => est(t(k, { n: 99 }), 22)),
+        est(t('clear.sub', { n: st.r.night }), R.subFont),
+        ...['clear.found', 'clear.missed', 'clear.false'].map((k) => est(t(k, { n: 99 }), R.statFont)),
         ...btnList.map((b) => btnW(b)),
         est(t('clear.title'), 44),
       );
@@ -3792,6 +3808,8 @@ const PC_RESULT_PRINT = 'de842a5';
       num15('html.touch .result-side', 'width') === R.sideW && num15('html.touch .result-side', 'gap') === R.gap &&
       num15('html.touch .result-side h2', 'line-height') === R.h2 && num15('html.touch .result-side p', 'line-height') === R.sub &&
       num15('html.touch .result-side .stats', 'line-height') === R.stat && /margin:\s*0/.test(rule15('html.touch .result-side .stats')) &&
+      num15('html.touch .result-wrap p, html.touch .stats', 'font-size') === R.subFont && num15('html.touch .result-wrap.with-cards .stats', 'font-size') === R.statFont &&
+      R.sub > R.subFont && R.stat > R.statFont &&
       /flex-direction:\s*column/.test(rule15('html.touch .result-side .result-btns')) && num15('html.touch .result-side .result-btns', 'gap') === R.btnGap,
   );
   check(
