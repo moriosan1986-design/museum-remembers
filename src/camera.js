@@ -179,6 +179,11 @@ export const TOUCH = {
   //   line 28 and lastLog line 26 since the English was rewritten as plainer, longer sentences (memo 25).
   intro: { pad: 24, gap: 18, night: 52, pageW: 1000, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 28, begin: 84 },
   lastLog: { w: 1100, padY: 36, padX: 80, head: 34, font: 22, line: 26 },
+  //   result: dawn with new archive cards (memo 31), two columns like the pause. Left (sideW wide, never scrolls):
+  //           "6:00 AM" (h2 line), "You made it through Night n" (sub), the three stats one per line (stat), the
+  //           buttons one under the other (row each, btnGap between). Right: the cards; only the card text scrolls,
+  //           ◀ ▶ and the page number stay under it. padX: left / right padding of the screen.
+  result: { pad: 24, padX: 32, gap: 12, colGap: 40, sideW: 440, h2: 52, sub: 30, stat: 30, row: 84, btnGap: 12 },
   screenH: 720,
 };
 let touchLayout = false;
