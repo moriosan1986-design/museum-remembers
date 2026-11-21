@@ -154,11 +154,13 @@ const PLAQUE_PAD = 14; // padding 6 + border 1, left and right
 //         under it (no plaque may cover an exhibit). font: text size, pad: padding 10 + border 1, left and right.
 //         The band is the bottom 7.5 % (54 px), the plaque fills it.
 //   wall: the wall plaque (night 5 guard plaque): text size, and at least this tall (a finger's press).
-//         14 px keeps it clear of the skeleton in the Prep Lab (it stays where it is).
+//         14 px keeps it clear of the skeleton in the Prep Lab (it stays where it is; memo 32 tried 15-17 px,
+//         they reach the skeleton). The rail text is 18 px (memo 32, was 17): 19 px and up push the ja
+//         Cretaceous plaques out of the feed.
 //   side: the side panel (280 x 720), heights of each part from top to bottom (style.css, html.touch .side ...).
 //         The cameras are 2 columns x 3 rows; ◀ ▶ and the "Cameras" / "Warnings" titles are not shown.
 export const TOUCH = {
-  rail: { h: 0.075, plaqueH: 54, gap: 0.005, edge: 6, font: 17, pad: 22 },
+  rail: { h: 0.075, plaqueH: 54, gap: 0.005, edge: 6, font: 18, pad: 22 },
   wall: { font: 14, minH: 56 },
   side: { h: 720, pad: 10, gap: 6, dawn: 76, night: 18, camH: 84, camGap: 6, camCols: 2, archiveH: 84, warnH: 74, reported: 24, pauseH: 84 },
   minPress: 84, // buttons pressed with a finger: at least this tall in stage pixels (44 CSS px at a scale of about 0.53)
@@ -172,18 +174,22 @@ export const TOUCH = {
   //          Right (rulesW wide): the rules board; wrap: lines a rule or a control line may take at most.
   //   intro: NIGHT n, the security log page (pageY / pageX: padding + border), the head, the text, Begin.
   //   lastLog: R's last entry in the ending, wider than elsewhere so it fits.
-  title: { pad: 16, gap: 12, name: 64, nameLine: 72, tag: 28, prompt: 28, start: 96, row: 84, marks: 28, notice: 24, foot: 20, pairGap: 40 },
+  //          text: size of the tagline, the prompt, the setting labels and the endings seen (memo 32: 22 -> 26 px).
+  title: { pad: 16, gap: 12, name: 64, nameLine: 72, tag: 32, prompt: 32, start: 96, row: 84, marks: 32, notice: 28, foot: 24, pairGap: 40, text: 26 },
   pause: { pad: 24, gap: 12, colGap: 48, h2: 52, row: 84, seed: 20, rulesW: 640, wrap: 2,
-    board: { padY: 12, padX: 22, border: 1, title: 30, titleBelow: 16, ruleFont: 22, rule: 32, indent: 1.6, listBelow: 8, controlsAbove: 7, controlFont: 18, control: 26 } },
+    board: { padY: 12, padX: 22, border: 1, title: 30, titleBelow: 16, ruleFont: 26, rule: 32, indent: 1.6, listBelow: 8, controlsAbove: 7, controlFont: 22, control: 26 } },
   //   intro: pageW 1000 / line 30 since night 4's log got four more lines (it still fits without scrolling);
   //   line 28 and lastLog line 26 since the English was rewritten as plainer, longer sentences (memo 25).
-  intro: { pad: 24, gap: 18, night: 52, pageW: 1000, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 22, line: 28, begin: 84 },
-  lastLog: { w: 1100, padY: 36, padX: 80, head: 34, font: 22, line: 26 },
+  //   memo 32 (bigger text on phones): pageW 1180, font 24 / line 30 (26 px makes night 4 taller than 720 px);
+  //   lastLog 1180 wide, font 23 / line 26 (24 px and up reach the "Tap to continue" hint). The pause rules 26 px.
+  intro: { pad: 24, gap: 18, night: 52, pageW: 1180, pageMin: 300, pageY: 54, pageX: 72, head: 34, font: 24, line: 30, begin: 84 },
+  lastLog: { w: 1180, padY: 36, padX: 80, head: 34, font: 23, line: 26 },
   //   result: dawn with new archive cards (memo 31), two columns like the pause. Left (sideW wide, never scrolls):
   //           "6:00 AM" (h2 line), "You made it through Night n" (sub), the three stats one per line (stat), the
   //           buttons one under the other (row each, btnGap between). Right: the cards; only the card text scrolls,
   //           ◀ ▶ and the page number stay under it. padX: left / right padding of the screen.
-  result: { pad: 24, padX: 32, gap: 12, colGap: 40, sideW: 440, h2: 52, sub: 30, stat: 30, row: 84, btnGap: 12 },
+  //           subFont / statFont: text sizes of the sub line and the stats (memo 32: 28 / 26 px).
+  result: { pad: 24, padX: 32, gap: 12, colGap: 40, sideW: 520, h2: 52, sub: 34, subFont: 28, stat: 34, statFont: 26, row: 84, btnGap: 12 },
   screenH: 720,
 };
 let touchLayout = false;

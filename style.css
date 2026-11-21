@@ -808,7 +808,8 @@ button { font: inherit; color: inherit; }
 
 /* ---------- touch layout: phones held sideways (<html class="touch">, src/main.js) ----------
    The stage is still 1280 x 720 scaled down (about 0.5-0.6 on a phone), so what a finger presses is bigger here,
-   in stage px: buttons 84 px high or more (TOUCH.minPress), text about 22 px. The plaque rail, the wall plaque
+   in stage px: buttons 84 px high or more (TOUCH.minPress), button text 22 px, text to read about 26 px (memo 32;
+   on screens that never scroll, as big as fits in 720 px). The plaque rail, the wall plaque
    and the side panel take their numbers from src/camera.js TOUCH (npm test checks that they match).
    Every rule below starts with html.touch: the PC layout is untouched. */
 html.touch .btn { min-height: 84px; padding: 10px 26px; font-size: 22px; }
@@ -830,40 +831,40 @@ html.touch .howto, html.touch .archive-list, html.touch .archive-detail, html.to
    Start. Each part has a fixed line height, so the tests can add them up. */
 html.touch .title-wrap { gap: 12px; padding: 16px 0; }
 html.touch .title-name { font-size: 64px; line-height: 72px; }
-html.touch .title-tag, html.touch .title-prompt, html.touch .row-label, html.touch .progress { font-size: 22px; }
-html.touch .title-tag { margin: 0; line-height: 28px; }
-html.touch .title-prompt { line-height: 28px; }
+html.touch .title-tag, html.touch .title-prompt, html.touch .row-label, html.touch .progress { font-size: 26px; }
+html.touch .title-tag { margin: 0; line-height: 32px; }
+html.touch .title-prompt { line-height: 32px; }
 html.touch .title-pair { display: flex; gap: 40px; align-items: center; justify-content: center; height: 84px; }
 html.touch .title-pair.title-start { height: 96px; }
 html.touch .title-wrap .title-row { height: 84px; }
-html.touch .title-wrap .endings-row { height: 28px; line-height: 28px; }
+html.touch .title-wrap .endings-row { height: 32px; line-height: 32px; }
 html.touch .title-wrap .btn, html.touch .pause-wrap .btn { white-space: nowrap; }
-html.touch .title-notice { margin: 0; font-size: 18px; line-height: 24px; }
-html.touch .title-foot { position: static; margin-top: 0; font-size: 16px; line-height: 20px; }
+html.touch .title-notice { margin: 0; font-size: 22px; line-height: 28px; }
+html.touch .title-foot { position: static; margin-top: 0; font-size: 18px; line-height: 24px; }
 html.touch .howto { position: fixed; inset: 16px 60px; padding: 20px 32px; justify-content: flex-start; justify-content: safe center; } /* fixed: over the stage, not scrolled with the title */
-html.touch .rules-title { font-size: 26px; }
-html.touch .rules-list { font-size: 24px; }
-html.touch .rules-controls { font-size: 20px; }
-html.touch .rules-board.small .rules-title { font-size: 22px; }
-html.touch .rules-board.small .rules-list { font-size: 22px; }
-html.touch .rules-board.small .rules-controls { font-size: 18px; }
+html.touch .rules-title { font-size: 30px; }
+html.touch .rules-list { font-size: 26px; }
+html.touch .rules-controls { font-size: 22px; }
+html.touch .rules-board.small .rules-title { font-size: 24px; }
+html.touch .rules-board.small .rules-list { font-size: 26px; }
+html.touch .rules-board.small .rules-controls { font-size: 22px; }
 
 /* intro (security log), result, archive cards, pause */
 /* the security log (TOUCH.intro): NIGHT n, the page and Begin in 720 px */
 html.touch .intro-wrap.with-log .intro-night { line-height: 52px; }
-html.touch .log-page { width: 1000px; }
+html.touch .log-page { width: 1180px; }
 html.touch .log-head { font-size: 16px; line-height: 20px; }
-html.touch .log-text { font-size: 22px; line-height: 28px; }
-html.touch .result-wrap p, html.touch .stats { font-size: 24px; }
-html.touch .result-wrap.with-cards .stats { font-size: 22px; }
+html.touch .log-text { font-size: 24px; line-height: 30px; } /* 26 px: night 4 no longer fits in 720 px */
+html.touch .result-wrap p, html.touch .stats { font-size: 28px; }
+html.touch .result-wrap.with-cards .stats { font-size: 26px; }
 /* dawn with new cards (TOUCH.result, memo 31): two columns. The left one (heading, stats, buttons) fits in 720 px and
    never scrolls; on the right only the card scrolls, ◀ ▶ and the page number stay under it. The frame does not scroll. */
 html.touch .result-wrap.with-cards { overflow: hidden; padding-top: 24px; padding-bottom: 24px; padding-left: 32px; padding-right: 32px; }
 html.touch .result-cols { display: flex; gap: 40px; align-items: stretch; align-self: stretch; flex: 1; min-height: 0; }
-html.touch .result-side { width: 440px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
+html.touch .result-side { width: 520px; flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; text-align: center; }
 html.touch .result-side h2 { line-height: 52px; }
-html.touch .result-side p { line-height: 30px; }
-html.touch .result-side .stats { display: block; margin: 0; line-height: 30px; }
+html.touch .result-side p { line-height: 34px; }
+html.touch .result-side .stats { display: block; margin: 0; line-height: 34px; }
 html.touch .result-side .result-btns { flex-direction: column; align-items: stretch; gap: 12px; }
 html.touch .result-cards { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 8px; }
 html.touch .result-cards .cards-title { flex: none; margin-top: 0; text-align: center; }
@@ -871,10 +872,10 @@ html.touch .result-cards .card-pager { width: 100%; flex: 0 1 auto; min-height: 
 html.touch .result-cards .card { flex: 0 1 auto; min-height: 0; max-width: none; overflow-y: auto; overscroll-behavior: contain; touch-action: pan-y; }
 html.touch .result-cards .card > * { flex: none; }
 html.touch .result-cards .pager-nav { flex: none; }
-html.touch .card-name { font-size: 26px; }
-html.touch .card-old { font-size: 22px; }
-html.touch .card-label { font-size: 15px; }
-html.touch .card-text { font-size: 22px; }
+html.touch .card-name { font-size: 30px; }
+html.touch .card-old { font-size: 26px; }
+html.touch .card-label { font-size: 18px; }
+html.touch .card-text { font-size: 26px; }
 html.touch .seed { font-size: 16px; line-height: 20px; }
 /* pause (TOUCH.pause): two columns in 720 px, no scrolling. Left: buttons and settings, right: the rules */
 html.touch .pause-wrap { gap: 10px; padding: 24px 0; }
@@ -891,26 +892,31 @@ html.touch .pause-rules .rules-board.small .rules-controls { line-height: 26px; 
 /* archive screen: the list and the card each scroll */
 html.touch .archive-wrap { padding: 20px 40px; gap: 14px; }
 html.touch .archive-head { height: auto; } /* the 84 px Close button sets it */
-html.touch .archive-count { font-size: 22px; }
+html.touch .archive-count { font-size: 26px; }
 html.touch .archive-list { width: 420px; flex: none; gap: 6px; }
-html.touch .archive-item { flex: none; height: auto; min-height: 84px; font-size: 22px; }
-html.touch .archive-tag { font-size: 17px; }
-html.touch .card-tag { font-size: 18px; }
-html.touch .archive-detail .log-page.last-log .log-text { font-size: 22px; }
-html.touch .archive-detail .log-page { width: 100%; } /* not the 1000 px of the night start */
-html.touch .log-page.blank .log-blank { font-size: 18px; }
+html.touch .archive-item { flex: none; height: auto; min-height: 84px; font-size: 26px; }
+html.touch .archive-tag { font-size: 20px; }
+html.touch .card-tag { font-size: 20px; }
+html.touch .archive-detail .log-head { font-size: 20px; line-height: 24px; }
+html.touch .archive-detail .log-text { font-size: 26px; line-height: 1.6; }
+html.touch .archive-detail .log-page.last-log .log-text { font-size: 26px; line-height: 1.6; }
+html.touch .archive-detail .log-page { width: 100%; } /* not the width of the night start */
+html.touch .log-page.blank .log-blank { font-size: 20px; }
 
 /* ending */
 html.touch .ending-wrap { align-items: flex-start; align-items: safe center; }
-html.touch .ending-hint { font-size: 22px; color: #5f8079; }
-html.touch .credit-small { font-size: 22px; }
-html.touch .duty-row { font-size: 24px; }
-html.touch .ending-part .duty-drawer { font-size: 22px; }
-html.touch .log-page.last-log .log-text { font-size: 22px; }
+html.touch .ending-hint { font-size: 26px; color: #5f8079; }
+html.touch .credit-mid { font-size: 26px; }
+html.touch .credit-small { font-size: 26px; }
+html.touch .duty-sheet { width: 760px; } /* the 28 px rows keep each label and its number on one line */
+html.touch .duty-row { font-size: 28px; }
+html.touch .duty-row dd { font-size: 28px; }
+html.touch .ending-part .duty-drawer { font-size: 26px; }
+html.touch .log-page.last-log .log-text { font-size: 26px; }
 /* R's last entry in the ending (TOUCH.lastLog): wider, so it fits in 720 px */
-html.touch .ending-part.end-log { max-width: 1160px; }
-html.touch .ending-part .log-page.last-log { width: 1100px; padding: 16px 40px 20px; }
-html.touch .ending-part .log-page.last-log .log-text { line-height: 26px; }
+html.touch .ending-part.end-log { max-width: 1240px; }
+html.touch .ending-part .log-page.last-log { width: 1180px; padding: 16px 40px 20px; }
+html.touch .ending-part .log-page.last-log .log-text { font-size: 23px; line-height: 26px; } /* 24 px and up do not fit in 720 px */
 
 /* camera feed: readable OSD, lines and the report popup with finger-sized buttons */
 html.touch .osd { font-size: 22px; }
@@ -918,13 +924,14 @@ html.touch .tip { font-size: 22px; }
 html.touch .toast { font-size: 24px; }
 html.touch .card-line { font-size: 20px; }
 html.touch .popup { padding: 14px 16px; }
-html.touch .popup-q { font-size: 22px; margin-bottom: 12px; }
+html.touch .popup-q { font-size: 26px; margin-bottom: 12px; }
 html.touch .popup-btns { gap: 14px; }
 html.touch .popup .btn { min-width: 150px; }
-/* plaque rail (TOUCH.rail): bottom 7.5 %, plaques 54 px high, 17 px text, padding 10 + border 1 left / right */
+/* plaque rail (TOUCH.rail): bottom 7.5 %, plaques 54 px high, 18 px text (memo 32; 19 px and up push the ja
+   Cretaceous plaques out of the feed), padding 10 + border 1 left / right */
 html.touch .rail-band { height: 7.5%; }
-html.touch .rail-plaque { height: 54px; padding: 0 10px; font-size: 17px; line-height: 52px; }
-/* wall plaque (TOUCH.wall): 14 px text, at least 56 px high */
+html.touch .rail-plaque { height: 54px; padding: 0 10px; font-size: 18px; line-height: 52px; }
+/* wall plaque (TOUCH.wall): 14 px text (15 px and up reach the skeleton in the Prep Lab), at least 56 px high */
 html.touch .exhibit.wall-plaque .plaque { min-height: 56px; font-size: 14px; display: flex; flex-direction: column; justify-content: center; }
 
 /* side panel (TOUCH.side): 280 x 720, no scrolling. Cameras 2 x 3, no ◀ ▶, no "Cameras" / "Warnings" titles */
